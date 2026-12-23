@@ -49,6 +49,10 @@ export class TransitionStore<C extends CanvasRenderingContext2D, T extends {}> {
     return transition;
   }
 
+  readStored(item: T): ActiveItemTransition<C> | undefined {
+    return this.#transitions.get(item);
+  }
+
   readActive(item: T, now: number): ActiveItemTransition<C> | undefined {
     const transition = this.#transitions.get(item);
     if (transition == null) {
@@ -67,21 +71,30 @@ export class TransitionStore<C extends CanvasRenderingContext2D, T extends {}> {
   }
 
   findCompleted(now: number): StoredTransitionEntry<C, T>[] {
-    return [...this.#transitions.entries()]
-      .filter(([, transition]) => this.#isComplete(transition, now))
-      .map(([item, transition]) => ({ item, transition }));
+    const completed: StoredTransitionEntry<C, T>[] = [];
+    if (this.#transitions.size === 0) return completed;
+    for (const [item, transition] of this.#transitions) {
+      if (this.#isComplete(transition, now)) {
+        completed.push({ item, transition });
+      }
+    }
+    return completed;
   }
 
   findInvisible(
     snapshot: VisibilitySnapshot<T>,
   ): StoredTransitionEntry<C, T>[] {
-    return [...this.#transitions.entries()]
-      .filter(
-        ([item, transition]) =>
-          !snapshot.tracks(item, transition.retention) &&
-          !(transition.kind === "insert" && !snapshot.wasVisible(item)),
-      )
-      .map(([item, transition]) => ({ item, transition }));
+    const invisible: StoredTransitionEntry<C, T>[] = [];
+    if (this.#transitions.size === 0) return invisible;
+    for (const [item, transition] of this.#transitions) {
+      if (
+        !snapshot.tracks(item, transition.retention) &&
+        !(transition.kind === "insert" && !snapshot.wasVisible(item))
+      ) {
+        invisible.push({ item, transition });
+      }
+    }
+    return invisible;
   }
 
   entries(): StoredTransitionEntry<C, T>[] {

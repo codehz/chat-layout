@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ListRenderer, ListState } from "@src/renderer";
-import { writeInternalListScrollState } from "@src/renderer/list-state";
 import type { Box, Context, HitTest, RenderFeedback } from "@src/types";
-import { createGraphics } from "@test/helpers/graphics";
 import {
   createHitNode,
   createNode,
@@ -13,21 +10,27 @@ import {
 } from "@test/helpers/renderer-fixtures";
 import {
   createFeedback,
+  createHeightItem,
+  createHeightItems,
   createListRenderer,
 } from "@test/helpers/virtualized-fixtures";
 
 type C = CanvasRenderingContext2D;
 
+const heights = (values: readonly number[]) => ({
+  items: createHeightItems(values),
+  key: (item: { key: number }) => item.key,
+  renderItem: (item: { height: number }) => createNode(item.height),
+});
+
 describe("virtualized visible window", () => {
   test("collapsed runs at flush edges count towards auto-follow", () => {
-    const list = new ListState([0, 0, 40, 60, 0, 0]);
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([0, 0, 40, 60, 0, 0]),
     });
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
     expect(feedback.canAutoFollowTop).toBe(true);
     expect(feedback.canAutoFollowBottom).toBe(true);
     expect(feedback.minIdx).toBe(2);
@@ -35,43 +38,39 @@ describe("virtualized visible window", () => {
   });
 
   test("a prepend cannot hide a manual scroll during a jump", () => {
-    const list = new ListState([40, 40, 40, 40, 40]);
-    const renderer = createListRenderer(80, {
+    const list = createListRenderer(80, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([40, 40, 40, 40, 40]),
     });
-    renderer.render();
-    list.scrollToBottom({ duration: 400 });
-    renderer.render();
-    const offset = list.offset;
-    list.applyScroll(-10);
-    list.unshift(30);
-    expect(renderer.render()).toBe(false);
-    expect(list.position).toBe(1);
-    expect(list.offset).toBeCloseTo(offset - 10);
+    list.renderer.render();
+    list.scrollTo({ edge: "bottom" }, { duration: 400 });
+    list.renderer.render();
+    const offset = list.model.offset;
+    list.scrollBy(-10);
+    list.prepend(createHeightItems([30]));
+    expect(list.renderer.render()).toBe(false);
+    expect(list.model.position).toBe(1);
+    expect(list.model.offset).toBeCloseTo(offset - 10);
   });
 
   for (const anchorMode of ["top", "bottom"] as const) {
     test(`${anchorMode} clamps large scrolls and reverses without residual offset`, () => {
-      const list = new ListState([40, 40, 40, 40, 40]);
-      const renderer = createListRenderer(130, {
+      const list = createListRenderer(130, {
         anchorMode,
         padding: { top: 10, bottom: 20 },
-        list,
-        renderItem: (height) => createNode(height),
+        ...heights([40, 40, 40, 40, 40]),
       });
       const feedback = createFeedback();
       function scroll(delta: number, expectedMin: number, expectedMax: number) {
-        list.applyScroll(delta);
-        renderer.render(feedback);
-        expect(list.position!).toBeGreaterThanOrEqual(0);
-        expect(list.position!).toBeLessThan(list.length);
+        list.scrollBy(delta);
+        list.renderer.render(feedback);
+        expect(list.model.position!).toBeGreaterThanOrEqual(0);
+        expect(list.model.position!).toBeLessThan(list.length);
         expect(feedback.min).toBeCloseTo(expectedMin);
         expect(feedback.max).toBeCloseTo(expectedMax);
       }
 
-      renderer.render();
+      list.renderer.render();
       scroll(anchorMode === "bottom" ? 60 : -40, 1, 3.5);
       scroll(-80, 2.5, 5);
       scroll(10, 2.25, 4.75);
@@ -83,133 +82,128 @@ describe("virtualized visible window", () => {
   }
 
   test("a static zero-height tail does not suppress backfill", () => {
-    const list = new ListState([40, 40, 40, 40, 0]);
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([40, 40, 40, 40, 0]),
     });
-    list.applyScroll(-120);
+    list.scrollBy(-120);
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
     expect(feedback.min).toBeCloseTo(1.5);
     expect(feedback.max).toBeCloseTo(4);
   });
 
   test("top-anchor hittest is stable before the first render", () => {
     const hits: ProbeHit[] = [];
-    const list = new ListState<number>();
-    list.push(20);
     const node = createHitNode(20, hits);
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
+      items: [createHeightItem(20)],
+      key: (item) => item.key,
       renderItem: () => node,
     });
 
-    expect(list.position).toBeUndefined();
+    expect(list.model.position).toBeUndefined();
 
-    expect(renderer.hittest({ x: 12, y: 10, type: "click" })).toBe(true);
+    expect(list.hitTest({ x: 12, y: 10, type: "click" })).toBe(true);
     expect(hits).toEqual([{ x: 12, y: 10 }]);
-    expect(list.position).toBeUndefined();
-    expect(list.offset).toBe(0);
+    expect(list.model.position).toBeUndefined();
+    expect(list.model.offset).toBe(0);
 
-    renderer.render();
-    expect(list.position).toBe(0);
-    expect(list.offset).toBe(0);
-    expect(renderer.hittest({ x: 12, y: 10, type: "click" })).toBe(true);
+    list.renderer.render();
+    expect(list.model.position).toBe(0);
+    expect(list.model.offset).toBe(0);
+    expect(list.hitTest({ x: 12, y: 10, type: "click" })).toBe(true);
     expect(hits.at(-1)).toEqual({ x: 12, y: 10 });
-    expect(renderer.hittest({ x: 12, y: 40, type: "click" })).toBe(false);
+    expect(list.hitTest({ x: 12, y: 40, type: "click" })).toBe(false);
   });
 
   test("bottom-anchor hittest is stable before the first render", () => {
     const hits: ProbeHit[] = [];
-    const list = new ListState<number>();
-    list.push(20);
     const node = createHitNode(20, hits);
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "bottom",
-      list,
+      items: [createHeightItem(20)],
+      key: (item) => item.key,
       renderItem: () => node,
     });
 
-    expect(list.position).toBeUndefined();
+    expect(list.model.position).toBeUndefined();
 
-    expect(renderer.hittest({ x: 16, y: 10, type: "click" })).toBe(true);
+    expect(list.hitTest({ x: 16, y: 10, type: "click" })).toBe(true);
     expect(hits).toEqual([{ x: 16, y: 10 }]);
-    expect(list.position).toBeUndefined();
-    expect(list.offset).toBe(0);
+    expect(list.model.position).toBeUndefined();
+    expect(list.model.offset).toBe(0);
 
-    renderer.render();
-    expect(list.position).toBe(0);
-    expect(list.offset).toBe(0);
-    expect(renderer.hittest({ x: 16, y: 10, type: "click" })).toBe(true);
+    list.renderer.render();
+    expect(list.model.position).toBe(0);
+    expect(list.model.offset).toBe(0);
+    expect(list.hitTest({ x: 16, y: 10, type: "click" })).toBe(true);
     expect(hits.at(-1)).toEqual({ x: 16, y: 10 });
-    expect(renderer.hittest({ x: 16, y: 40, type: "click" })).toBe(false);
+    expect(list.hitTest({ x: 16, y: 40, type: "click" })).toBe(false);
   });
 
   test("bottom underflow alignment places short-list hittest at the rendered bottom edge", () => {
     const hits: ProbeHit[] = [];
-    const list = new ListState<number>();
-    list.push(20);
     const node = createHitNode(20, hits);
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
       underflowAlign: "bottom",
-      list,
+      items: [createHeightItem(20)],
+      key: (item) => item.key,
       renderItem: () => node,
     });
 
-    expect(renderer.hittest({ x: 12, y: 10, type: "click" })).toBe(false);
-    expect(renderer.hittest({ x: 12, y: 90, type: "click" })).toBe(true);
+    expect(list.hitTest({ x: 12, y: 10, type: "click" })).toBe(false);
+    expect(list.hitTest({ x: 12, y: 90, type: "click" })).toBe(true);
     expect(hits).toEqual([{ x: 12, y: 10 }]);
 
-    renderer.render();
-    expect(list.position).toBe(0);
-    expect(list.offset).toBe(0);
-    expect(renderer.hittest({ x: 12, y: 10, type: "click" })).toBe(false);
-    expect(renderer.hittest({ x: 12, y: 90, type: "click" })).toBe(true);
+    list.renderer.render();
+    expect(list.model.position).toBe(0);
+    expect(list.model.offset).toBe(0);
+    expect(list.hitTest({ x: 12, y: 10, type: "click" })).toBe(false);
+    expect(list.hitTest({ x: 12, y: 90, type: "click" })).toBe(true);
     expect(hits.at(-1)).toEqual({ x: 12, y: 10 });
   });
 
   test("top-anchor render and hittest inspect the same visible window", () => {
-    const list = new ListState<number>();
-    list.push(0, 1, 2, 3, 4, 5);
+    const items = createHeightItems([0, 1, 2, 3, 4, 5]);
+    const key = (item: { key: number }) => item.key;
 
     const renderSeen: number[] = [];
-    const renderRenderer = createListRenderer(60, {
+    const renderList = createListRenderer(60, {
       anchorMode: "top",
-      list,
+      items,
+      key,
       renderItem: (item) => {
-        renderSeen.push(item);
+        renderSeen.push(item.height);
         return createNode(20);
       },
     });
-    renderRenderer.render();
+    renderList.renderer.render();
 
     const hittestSeen: number[] = [];
-    const hittestRenderer = createListRenderer(60, {
+    const hittestList = createListRenderer(60, {
       anchorMode: "top",
-      list,
+      items,
+      key,
       renderItem: (item) => {
-        hittestSeen.push(item);
+        hittestSeen.push(item.height);
         return createNode(20);
       },
     });
-    hittestRenderer.hittest({ x: 0, y: 25, type: "click" });
+    hittestList.hitTest({ x: 0, y: 25, type: "click" });
 
     expect(hittestSeen).toEqual(renderSeen);
   });
 
   test("bottom-anchor hittest scales with the visible window instead of the full history", () => {
-    const items = Array.from({ length: 1000 }, (_, idx) => idx);
+    const items = createHeightItems(Array.from({ length: 1000 }, () => 12));
     const measureCount = { count: 0 };
-    const list = new ListState<number>();
-    list.pushAll(items);
-
-    const renderer = createListRenderer(120, {
+    const list = createListRenderer(120, {
       anchorMode: "bottom",
-      list,
+      items,
+      key: (item) => item.key,
       renderItem: () => ({
         measure(_ctx: Context<C>): Box {
           measureCount.count += 1;
@@ -224,23 +218,19 @@ describe("virtualized visible window", () => {
       }),
     });
 
-    renderer.hittest({ x: 0, y: 60, type: "hover" });
+    list.hitTest({ x: 0, y: 60, type: "hover" });
 
     expect(measureCount.count).toBeLessThan(20);
   });
 
   test("top-anchor reports a monotonic visible range for an oversized item", () => {
-    const list = new ListState<number>();
-    list.push(200);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([200]),
     });
 
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
 
     expect(feedback.minIdx).toBe(0);
     expect(feedback.maxIdx).toBe(0);
@@ -252,17 +242,13 @@ describe("virtualized visible window", () => {
   });
 
   test("bottom-anchor reports a monotonic visible range for an oversized item", () => {
-    const list = new ListState<number>();
-    list.push(200);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "bottom",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([200]),
     });
 
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
 
     expect(feedback.minIdx).toBe(0);
     expect(feedback.maxIdx).toBe(0);
@@ -274,20 +260,16 @@ describe("virtualized visible window", () => {
   });
 
   test("top-anchor keeps feedback finite and smooth while crossing into an oversized item", () => {
-    const list = new ListState<number>();
-    list.push(40, 300, 40);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([40, 300, 40]),
     });
 
     let previous: RenderFeedback | undefined;
     for (const delta of [0, -10, -10, -10, -10, -10, -10, -10, -10]) {
-      list.applyScroll(delta);
+      list.scrollBy(delta);
       const feedback = createFeedback();
-      renderer.render(feedback);
+      list.renderer.render(feedback);
 
       expectFiniteFeedback(feedback);
       if (previous != null) {
@@ -306,20 +288,16 @@ describe("virtualized visible window", () => {
   });
 
   test("bottom-anchor keeps feedback finite and smooth while crossing into an oversized item", () => {
-    const list = new ListState<number>();
-    list.push(40, 300, 40);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "bottom",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([40, 300, 40]),
     });
 
     let previous: RenderFeedback | undefined;
     for (const delta of [0, 10, 10, 10, 10, 10, 10, 10, 10]) {
-      list.applyScroll(delta);
+      list.scrollBy(delta);
       const feedback = createFeedback();
-      renderer.render(feedback);
+      list.renderer.render(feedback);
 
       expectFiniteFeedback(feedback);
       if (previous != null) {
@@ -338,18 +316,14 @@ describe("virtualized visible window", () => {
   });
 
   test("top-anchor reports edge indices for mixed partially visible items", () => {
-    const list = new ListState<number>();
-    list.push(50, 50, 50);
-    list.applyScroll(-25);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([50, 50, 50]),
     });
+    list.scrollBy(-25);
 
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
 
     expect(feedback.minIdx).toBe(0);
     expect(feedback.maxIdx).toBe(2);
@@ -358,18 +332,14 @@ describe("virtualized visible window", () => {
   });
 
   test("bottom-anchor reports edge indices for mixed partially visible items", () => {
-    const list = new ListState<number>();
-    list.push(50, 50, 50);
-    list.applyScroll(25);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "bottom",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([50, 50, 50]),
     });
+    list.scrollBy(25);
 
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
 
     expect(feedback.minIdx).toBe(0);
     expect(feedback.maxIdx).toBe(2);
@@ -378,38 +348,30 @@ describe("virtualized visible window", () => {
   });
 
   test("renderer resets a reused feedback object when no items are visible", () => {
-    const list = new ListState<number>();
-    list.push(200);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([200]),
     });
 
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
     expectFiniteFeedback(feedback);
 
-    list.reset();
-    renderer.render(feedback);
+    list.replace([]);
+    list.renderer.render(feedback);
     expectNaNFeedback(feedback);
     expect(feedback.canAutoFollowTop).toBe(false);
     expect(feedback.canAutoFollowBottom).toBe(false);
   });
 
   test("zero-height items do not contaminate feedback", () => {
-    const list = new ListState<number>();
-    list.push(50, 0, 100);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([50, 0, 100]),
     });
 
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
 
     expectFiniteFeedback(feedback);
     expect(feedback.minIdx).toBe(0);
@@ -419,57 +381,46 @@ describe("virtualized visible window", () => {
   });
 
   test("feedback reports top and bottom auto-follow capabilities from the rendered window", () => {
-    const list = new ListState<number>();
-    list.push(50, 50, 50);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([50, 50, 50]),
     });
 
     const topFeedback = createFeedback();
-    renderer.render(topFeedback);
+    list.renderer.render(topFeedback);
     expect(topFeedback.canAutoFollowTop).toBe(true);
     expect(topFeedback.canAutoFollowBottom).toBe(false);
 
-    list.applyScroll(-25);
+    list.scrollBy(-25);
     const middleFeedback = createFeedback();
-    renderer.render(middleFeedback);
+    list.renderer.render(middleFeedback);
     expect(middleFeedback.canAutoFollowTop).toBe(false);
     expect(middleFeedback.canAutoFollowBottom).toBe(false);
 
-    list.scrollToBottom({ animated: false });
+    list.scrollTo({ edge: "bottom" }, { duration: 0 });
     const bottomFeedback = createFeedback();
-    renderer.render(bottomFeedback);
+    list.renderer.render(bottomFeedback);
     expect(bottomFeedback.canAutoFollowTop).toBe(false);
     expect(bottomFeedback.canAutoFollowBottom).toBe(true);
   });
 
   test("short fully visible lists can auto-follow both boundaries", () => {
-    const list = new ListState<number>();
-    list.push(20, 20);
-
-    const renderer = createListRenderer(120, {
+    const list = createListRenderer(120, {
       anchorMode: "top",
-      list,
-      renderItem: (height) => createNode(height),
+      ...heights([20, 20]),
     });
 
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
 
     expect(feedback.canAutoFollowTop).toBe(true);
     expect(feedback.canAutoFollowBottom).toBe(true);
   });
 
   test("viewport width changes strictly recompute the latched auto-follow state", () => {
-    const list = new ListState<number>();
-    list.push(0);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
+      ...heights([0]),
       renderItem: () => ({
         measure(ctx: Context<C>): Box {
           return {
@@ -487,36 +438,33 @@ describe("virtualized visible window", () => {
     });
 
     const wideFeedback = createFeedback();
-    renderer.render(wideFeedback);
+    list.renderer.render(wideFeedback);
     expect(wideFeedback.canAutoFollowTop).toBe(true);
     expect(wideFeedback.canAutoFollowBottom).toBe(true);
 
     (
-      renderer.graphics.canvas as unknown as { clientWidth: number }
+      list.renderer.graphics.canvas as unknown as { clientWidth: number }
     ).clientWidth = 120;
 
     const narrowFeedback = createFeedback();
-    renderer.render(narrowFeedback);
+    list.renderer.render(narrowFeedback);
     expect(narrowFeedback.canAutoFollowTop).toBe(true);
     expect(narrowFeedback.canAutoFollowBottom).toBe(false);
   });
 
   test("padding areas still draw content and allow hittest while feedback only counts the content viewport", () => {
     const hits: ProbeHit[] = [];
-    const list = new ListState<number>();
-    list.push(50, 50);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
       padding: { top: 10, bottom: 10 },
-      list,
-      renderItem: (height) => createHitNode(height, hits),
+      ...heights([50, 50]),
+      renderItem: (item) => createHitNode(item.height, hits),
     });
 
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
 
-    expect(renderer.hittest({ x: 10, y: 95, type: "click" })).toBe(true);
+    expect(list.hitTest({ x: 10, y: 95, type: "click" })).toBe(true);
     expect(hits.at(-1)).toEqual({ x: 10, y: 35 });
     expect(feedback.minIdx).toBe(0);
     expect(feedback.maxIdx).toBe(1);
@@ -526,76 +474,73 @@ describe("virtualized visible window", () => {
 
   test("collapsed content viewport still allows draw and hittest through padding while feedback stays empty", () => {
     const hits: ProbeHit[] = [];
-    const list = new ListState<number>();
-    list.push(30);
-
-    const renderer = createListRenderer(100, {
+    const list = createListRenderer(100, {
       anchorMode: "top",
       padding: { top: 60, bottom: 50 },
-      list,
-      renderItem: (height) => createHitNode(height, hits),
+      ...heights([30]),
+      renderItem: (item) => createHitNode(item.height, hits),
     });
 
     const feedback = createFeedback();
-    renderer.render(feedback);
+    list.renderer.render(feedback);
 
-    expect(renderer.hittest({ x: 10, y: 70, type: "click" })).toBe(true);
+    expect(list.hitTest({ x: 10, y: 70, type: "click" })).toBe(true);
     expect(hits.at(-1)).toEqual({ x: 10, y: 10 });
     expectNaNFeedback(feedback);
   });
 
   test("item rendering is cached by identity across render and hittest", () => {
     const hits: ProbeHit[] = [];
-    const list = new ListState([{ id: 0 }]);
     let builds = 0;
-    const renderer = new ListRenderer(createGraphics(100), {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
+      items: [{ id: 0 }],
+      key: (item) => item.id,
       renderItem: () => {
         builds += 1;
         return createHitNode(20, hits);
       },
     });
 
-    renderer.render();
-    renderer.render();
+    list.renderer.render();
+    list.renderer.render();
     expect(builds).toBe(1);
-    expect(renderer.hittest({ x: 12, y: 10, type: "click" })).toBe(true);
+    expect(list.hitTest({ x: 12, y: 10, type: "click" })).toBe(true);
     expect(builds).toBe(1);
     expect(hits.at(-1)).toEqual({ x: 12, y: 10 });
   });
 
-  test("itemCacheSize 0 rebuilds rendered items on every render and hittest entry", () => {
+  test("cacheSize 0 rebuilds rendered items on every render and hittest entry", () => {
     const hits: ProbeHit[] = [];
-    const list = new ListState([{ id: 0 }]);
     let builds = 0;
-    const renderer = new ListRenderer(createGraphics(100), {
+    const list = createListRenderer(100, {
       anchorMode: "top",
-      list,
-      itemCacheSize: 0,
+      items: [{ id: 0 }],
+      key: (item) => item.id,
+      cacheSize: 0,
       renderItem: () => {
         builds += 1;
         return createHitNode(20, hits);
       },
     });
 
-    renderer.render();
+    list.renderer.render();
     expect(builds).toBe(1);
-    renderer.render();
+    list.renderer.render();
     expect(builds).toBe(2);
-    expect(renderer.hittest({ x: 12, y: 10, type: "click" })).toBe(true);
+    expect(list.hitTest({ x: 12, y: 10, type: "click" })).toBe(true);
     expect(builds).toBe(3);
     expect(hits.at(-1)).toEqual({ x: 12, y: 10 });
   });
 
   test("item cache evicts least recently used items and clears on reset", () => {
     const items = [{ id: 0 }, { id: 1 }, { id: 2 }];
-    const list = new ListState(items);
     const built: number[] = [];
-    const renderer = new ListRenderer(createGraphics(60), {
+    const list = createListRenderer(60, {
       anchorMode: "top",
-      itemCacheSize: 2,
-      list,
+      cacheSize: 2,
+      items,
+      key: (item) => item.id,
       renderItem: (item) => {
         built.push(item.id);
         return createNode(200);
@@ -604,15 +549,15 @@ describe("virtualized visible window", () => {
 
     const renderSequence = () => {
       for (const index of [0, 1, 0, 2, 1]) {
-        writeInternalListScrollState(list, { position: index, offset: -30 });
-        renderer.render();
+        list.model.writeScroll({ position: index, offset: -30 }, "internal");
+        list.renderer.render();
       }
     };
 
     renderSequence();
     expect(built).toEqual([0, 1, 2, 1]);
 
-    list.reset(items);
+    list.replace(items);
     renderSequence();
     expect(built).toEqual([0, 1, 2, 1, 0, 1, 2, 1]);
   });

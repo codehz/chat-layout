@@ -1,14 +1,28 @@
 import { describe, expect, test } from "bun:test";
 
-import { ListState } from "@src/renderer";
-import { writeInternalListScrollState } from "@src/renderer/list-state";
 import type { RenderFeedback } from "@src/types";
 import { mockPerformanceNow } from "@test/helpers/graphics";
 import { createNode } from "@test/helpers/renderer-fixtures";
 import {
   createFeedback,
+  createHeightItems,
   createListRenderer as createRenderer,
 } from "@test/helpers/virtualized-fixtures";
+
+function createHeightRenderer(
+  viewportHeight: number,
+  anchorMode: "top" | "bottom",
+  items: readonly number[],
+  padding?: { top?: number; bottom?: number },
+) {
+  return createRenderer(viewportHeight, {
+    anchorMode,
+    padding,
+    items: createHeightItems(items),
+    key: (item) => item.key,
+    renderItem: (item) => createNode(item.height),
+  });
+}
 
 describe("scrollTo auto-follow", () => {
   test("scrollToBottom arms bottom auto-follow before the first render", () => {
@@ -17,19 +31,14 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "top", heights);
+      const renderer = list.renderer;
 
       renderer.render();
-      list.scrollToBottom({ duration: 200 });
-      list.pushAll([30], {
+      list.scrollTo({ edge: "bottom" }, { duration: 200 });
+      list.append(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       const feedbacks: RenderFeedback[] = [];
@@ -41,19 +50,18 @@ describe("scrollTo auto-follow", () => {
       }
 
       const expectedHeights = [...heights, 30];
-      const expectedList = new ListState<number>();
-      expectedList.pushAll(expectedHeights);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollToBottom({ animated: false });
+      const expectedList = createHeightRenderer(
+        viewportHeight,
+        "top",
+        expectedHeights,
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo({ edge: "bottom" }, { duration: 0 });
       expectedRenderer.render();
 
       expect(feedbacks[0]?.canAutoFollowBottom).toBe(true);
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -65,19 +73,14 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "bottom", heights);
+      const renderer = list.renderer;
 
       renderer.render();
-      list.scrollToTop({ duration: 200 });
-      list.unshiftAll([30], {
+      list.scrollTo({ edge: "top" }, { duration: 200 });
+      list.prepend(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       const feedbacks: RenderFeedback[] = [];
@@ -89,19 +92,18 @@ describe("scrollTo auto-follow", () => {
       }
 
       const expectedHeights = [30, ...heights];
-      const expectedList = new ListState<number>();
-      expectedList.pushAll(expectedHeights);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollToTop({ animated: false });
+      const expectedList = createHeightRenderer(
+        viewportHeight,
+        "bottom",
+        expectedHeights,
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo({ edge: "top" }, { duration: 0 });
       expectedRenderer.render();
 
       expect(feedbacks[0]?.canAutoFollowTop).toBe(true);
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -113,22 +115,17 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "top", heights);
+      const renderer = list.renderer;
 
       renderer.render();
-      list.scrollTo(heights.length - 1, {
+      list.scrollTo(
+        { index: heights.length - 1, block: "end" },
+        { duration: 200 },
+      );
+      list.append(createHeightItems([30]), {
         duration: 200,
-        block: "end",
-      });
-      list.pushAll([30], {
-        duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       const feedback = createFeedback();
@@ -136,8 +133,8 @@ describe("scrollTo auto-follow", () => {
       renderer.render(feedback);
 
       expect(feedback.canAutoFollowBottom).toBe(false);
-      expect(list.position).toBe(0);
-      expect(list.offset).toBe(0);
+      expect(list.model.position).toBe(0);
+      expect(list.model.offset).toBe(0);
     } finally {
       restoreNow();
     }
@@ -149,19 +146,14 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "top", heights);
+      const renderer = list.renderer;
 
       renderer.render();
-      list.scrollTo(heights.length - 1, {
-        duration: 200,
-        block: "end",
-      });
+      list.scrollTo(
+        { index: heights.length - 1, block: "end" },
+        { duration: 200 },
+      );
 
       const feedbacks: RenderFeedback[] = [];
       for (const time of [0, 100, 200]) {
@@ -174,27 +166,28 @@ describe("scrollTo auto-follow", () => {
       expect(feedbacks[0]?.canAutoFollowBottom).toBe(false);
       expect(feedbacks.at(-1)?.canAutoFollowBottom).toBe(true);
 
-      list.pushAll([20], {
+      list.append(createHeightItems([20]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [200, 300, 400]) {
         now.current = time;
         renderer.render();
       }
 
-      const expectedAfterFollowList = new ListState<number>();
-      expectedAfterFollowList.pushAll([...heights, 20]);
-      const expectedAfterFollowRenderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list: expectedAfterFollowList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedAfterFollowList.scrollToBottom({ animated: false });
+      const expectedAfterFollowList = createHeightRenderer(
+        viewportHeight,
+        "top",
+        [...heights, 20],
+      );
+      const expectedAfterFollowRenderer = expectedAfterFollowList.renderer;
+      expectedAfterFollowList.scrollTo({ edge: "bottom" }, { duration: 0 });
       expectedAfterFollowRenderer.render();
 
-      expect(list.position).toBe(expectedAfterFollowList.position);
-      expect(list.offset).toBeCloseTo(expectedAfterFollowList.offset);
+      expect(list.model.position).toBe(expectedAfterFollowList.model.position);
+      expect(list.model.offset).toBeCloseTo(
+        expectedAfterFollowList.model.offset,
+      );
     } finally {
       restoreNow();
     }
@@ -206,23 +199,18 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "top", heights);
+      const renderer = list.renderer;
 
-      list.scrollTo(heights.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      list.scrollTo(
+        { index: heights.length - 1, block: "end" },
+        { duration: 0 },
+      );
       renderer.render();
 
-      list.pushAll([50], {
+      list.append(createHeightItems([50]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       for (const time of [0, 100, 200]) {
@@ -231,21 +219,20 @@ describe("scrollTo auto-follow", () => {
       }
 
       const expectedHeights = [...heights, 50];
-      const expectedList = new ListState<number>();
-      expectedList.pushAll(expectedHeights);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollTo(expectedHeights.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      const expectedList = createHeightRenderer(
+        viewportHeight,
+        "top",
+        expectedHeights,
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo(
+        { index: expectedHeights.length - 1, block: "end" },
+        { duration: 0 },
+      );
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -257,23 +244,15 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "bottom", heights);
+      const renderer = list.renderer;
 
-      list.scrollTo(0, {
-        animated: false,
-        block: "start",
-      });
+      list.scrollTo({ index: 0, block: "start" }, { duration: 0 });
       renderer.render();
 
-      list.unshiftAll([30], {
+      list.prepend(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       for (const time of [0, 100, 200]) {
@@ -282,21 +261,17 @@ describe("scrollTo auto-follow", () => {
       }
 
       const expectedHeights = [30, ...heights];
-      const expectedList = new ListState<number>();
-      expectedList.pushAll(expectedHeights);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollTo(0, {
-        animated: false,
-        block: "start",
-      });
+      const expectedList = createHeightRenderer(
+        viewportHeight,
+        "bottom",
+        expectedHeights,
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo({ index: 0, block: "start" }, { duration: 0 });
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -309,66 +284,58 @@ describe("scrollTo auto-follow", () => {
       const viewportHeight = 120;
       const heights = [20, 20];
 
-      const pushList = new ListState<number>();
-      pushList.pushAll(heights);
-      const pushRenderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list: pushList,
-        renderItem: (height) => createNode(height),
-      });
+      const pushList = createHeightRenderer(viewportHeight, "top", heights);
+      const pushRenderer = pushList.renderer;
       pushRenderer.render();
-      pushList.pushAll([30], {
-        autoFollow: true,
+      pushList.append(createHeightItems([30]), {
+        follow: true,
       });
       for (const time of [0, 110, 220]) {
         now.current = time;
         pushRenderer.render();
       }
-      const expectedPushList = new ListState<number>();
-      expectedPushList.pushAll([...heights, 30]);
-      const expectedPushRenderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list: expectedPushList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedPushList.scrollTo(2, {
-        animated: false,
-        block: "end",
-      });
+      const expectedPushList = createHeightRenderer(viewportHeight, "top", [
+        ...heights,
+        30,
+      ]);
+      const expectedPushRenderer = expectedPushList.renderer;
+      expectedPushList.scrollTo({ index: 2, block: "end" }, { duration: 0 });
       expectedPushRenderer.render();
-      expect(pushList.position).toBe(expectedPushList.position);
-      expect(pushList.offset).toBeCloseTo(expectedPushList.offset);
+      expect(pushList.model.position).toBe(expectedPushList.model.position);
+      expect(pushList.model.offset).toBeCloseTo(expectedPushList.model.offset);
 
       now.current = 0;
-      const unshiftList = new ListState<number>();
-      unshiftList.pushAll(heights);
-      const unshiftRenderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list: unshiftList,
-        renderItem: (height) => createNode(height),
-      });
+      const unshiftList = createHeightRenderer(
+        viewportHeight,
+        "bottom",
+        heights,
+      );
+      const unshiftRenderer = unshiftList.renderer;
       unshiftRenderer.render();
-      unshiftList.unshiftAll([30], {
-        autoFollow: true,
+      unshiftList.prepend(createHeightItems([30]), {
+        follow: true,
       });
       for (const time of [0, 110, 220]) {
         now.current = time;
         unshiftRenderer.render();
       }
-      const expectedUnshiftList = new ListState<number>();
-      expectedUnshiftList.pushAll([30, ...heights]);
-      const expectedUnshiftRenderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list: expectedUnshiftList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedUnshiftList.scrollTo(0, {
-        animated: false,
-        block: "start",
-      });
+      const expectedUnshiftList = createHeightRenderer(
+        viewportHeight,
+        "bottom",
+        [30, ...heights],
+      );
+      const expectedUnshiftRenderer = expectedUnshiftList.renderer;
+      expectedUnshiftList.scrollTo(
+        { index: 0, block: "start" },
+        { duration: 0 },
+      );
       expectedUnshiftRenderer.render();
-      expect(unshiftList.position).toBe(expectedUnshiftList.position);
-      expect(unshiftList.offset).toBeCloseTo(expectedUnshiftList.offset);
+      expect(unshiftList.model.position).toBe(
+        expectedUnshiftList.model.position,
+      );
+      expect(unshiftList.model.offset).toBeCloseTo(
+        expectedUnshiftList.model.offset,
+      );
     } finally {
       restoreNow();
     }
@@ -378,24 +345,19 @@ describe("scrollTo auto-follow", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);
     try {
-      const list = new ListState<number>();
-      list.pushAll([40, 40, 40]);
-      const renderer = createRenderer(100, {
-        anchorMode: "top",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(100, "top", [40, 40, 40]);
+      const renderer = list.renderer;
 
       renderer.render();
-      list.pushAll([50], {
+      list.append(createHeightItems([50]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       now.current = 0;
       expect(renderer.render()).toBe(false);
-      expect(list.position).toBe(0);
-      expect(list.offset).toBe(0);
+      expect(list.model.position).toBe(0);
+      expect(list.model.offset).toBe(0);
     } finally {
       restoreNow();
     }
@@ -407,26 +369,21 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "bottom", heights);
+      const renderer = list.renderer;
 
       renderer.render();
-      list.pushAll([30], {
+      list.append(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       now.current = 100;
       expect(renderer.render()).toBe(true);
 
-      list.pushAll([20], {
+      list.append(createHeightItems([20]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       now.current = 200;
@@ -436,21 +393,20 @@ describe("scrollTo auto-follow", () => {
       expect(renderer.render()).toBe(false);
 
       const expectedHeights = [...heights, 30, 20];
-      const expectedList = new ListState<number>();
-      expectedList.pushAll(expectedHeights);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollTo(expectedHeights.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      const expectedList = createHeightRenderer(
+        viewportHeight,
+        "bottom",
+        expectedHeights,
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo(
+        { index: expectedHeights.length - 1, block: "end" },
+        { duration: 0 },
+      );
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -462,32 +418,27 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "top", heights);
+      const renderer = list.renderer;
 
-      list.scrollTo(heights.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      list.scrollTo(
+        { index: heights.length - 1, block: "end" },
+        { duration: 0 },
+      );
       renderer.render();
 
-      list.pushAll([30], {
+      list.append(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [0, 100, 200]) {
         now.current = time;
         renderer.render();
       }
 
-      list.pushAll([20], {
+      list.append(createHeightItems([20]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [200, 300, 400]) {
         now.current = time;
@@ -495,21 +446,20 @@ describe("scrollTo auto-follow", () => {
       }
 
       const expectedHeights = [...heights, 30, 20];
-      const expectedList = new ListState<number>();
-      expectedList.pushAll(expectedHeights);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollTo(expectedHeights.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      const expectedList = createHeightRenderer(
+        viewportHeight,
+        "top",
+        expectedHeights,
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo(
+        { index: expectedHeights.length - 1, block: "end" },
+        { duration: 0 },
+      );
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -521,32 +471,24 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "bottom", heights);
+      const renderer = list.renderer;
 
-      list.scrollTo(0, {
-        animated: false,
-        block: "start",
-      });
+      list.scrollTo({ index: 0, block: "start" }, { duration: 0 });
       renderer.render();
 
-      list.unshiftAll([30], {
+      list.prepend(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [0, 100, 200]) {
         now.current = time;
         renderer.render();
       }
 
-      list.unshiftAll([20], {
+      list.prepend(createHeightItems([20]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [200, 300, 400]) {
         now.current = time;
@@ -554,21 +496,17 @@ describe("scrollTo auto-follow", () => {
       }
 
       const expectedHeights = [20, 30, ...heights];
-      const expectedList = new ListState<number>();
-      expectedList.pushAll(expectedHeights);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollTo(0, {
-        animated: false,
-        block: "start",
-      });
+      const expectedList = createHeightRenderer(
+        viewportHeight,
+        "bottom",
+        expectedHeights,
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo({ index: 0, block: "start" }, { duration: 0 });
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -581,24 +519,20 @@ describe("scrollTo auto-follow", () => {
       const viewportHeight = 160;
       const padding = { top: 32, bottom: 28 };
       const heights = [41.125, 23.5, 57.375, 28.25];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
+      const list = createHeightRenderer(
+        viewportHeight,
+        "bottom",
+        heights,
         padding,
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      );
+      const renderer = list.renderer;
 
-      list.scrollTo(0, {
-        animated: false,
-        block: "start",
-      });
+      list.scrollTo({ index: 0, block: "start" }, { duration: 0 });
       renderer.render();
 
-      list.unshiftAll([19.875], {
+      list.prepend(createHeightItems([19.875]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [0, 100, 200]) {
         now.current = time;
@@ -610,9 +544,9 @@ describe("scrollTo auto-follow", () => {
       renderer.render(settledFeedback);
       expect(settledFeedback.canAutoFollowTop).toBe(true);
 
-      list.unshiftAll([27.625], {
+      list.prepend(createHeightItems([27.625]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [200, 300, 400]) {
         now.current = time;
@@ -620,22 +554,18 @@ describe("scrollTo auto-follow", () => {
       }
 
       const expectedHeights = [27.625, 19.875, ...heights];
-      const expectedList = new ListState<number>();
-      expectedList.pushAll(expectedHeights);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
+      const expectedList = createHeightRenderer(
+        viewportHeight,
+        "bottom",
+        expectedHeights,
         padding,
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollTo(0, {
-        animated: false,
-        block: "start",
-      });
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo({ index: 0, block: "start" }, { duration: 0 });
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -648,24 +578,23 @@ describe("scrollTo auto-follow", () => {
       const viewportHeight = 168;
       const padding = { top: 24, bottom: 31 };
       const heights = [26.75, 44.125, 31.5, 52.875];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
+      const list = createHeightRenderer(
+        viewportHeight,
+        "top",
+        heights,
         padding,
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      );
+      const renderer = list.renderer;
 
-      list.scrollTo(heights.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      list.scrollTo(
+        { index: heights.length - 1, block: "end" },
+        { duration: 0 },
+      );
       renderer.render();
 
-      list.pushAll([18.625], {
+      list.append(createHeightItems([18.625]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [0, 100, 200]) {
         now.current = time;
@@ -677,9 +606,9 @@ describe("scrollTo auto-follow", () => {
       renderer.render(settledFeedback);
       expect(settledFeedback.canAutoFollowBottom).toBe(true);
 
-      list.pushAll([29.375], {
+      list.append(createHeightItems([29.375]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [200, 300, 400]) {
         now.current = time;
@@ -687,22 +616,21 @@ describe("scrollTo auto-follow", () => {
       }
 
       const expectedHeights = [...heights, 18.625, 29.375];
-      const expectedList = new ListState<number>();
-      expectedList.pushAll(expectedHeights);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
+      const expectedList = createHeightRenderer(
+        viewportHeight,
+        "top",
+        expectedHeights,
         padding,
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollTo(expectedHeights.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo(
+        { index: expectedHeights.length - 1, block: "end" },
+        { duration: 0 },
+      );
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -714,57 +642,51 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "top", heights);
+      const renderer = list.renderer;
 
-      list.scrollTo(heights.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      list.scrollTo(
+        { index: heights.length - 1, block: "end" },
+        { duration: 0 },
+      );
       renderer.render();
 
-      list.pushAll([30], {
+      list.append(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [0, 100, 200]) {
         now.current = time;
         renderer.render();
       }
 
-      list.applyScroll(-10);
-      const expectedPosition = list.position;
-      const expectedOffset = list.offset;
+      list.scrollBy(-10);
+      const expectedPosition = list.model.position;
+      const expectedOffset = list.model.offset;
 
-      list.pushAll([20], {
+      list.append(createHeightItems([20]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [200, 300, 400]) {
         now.current = time;
         renderer.render();
       }
 
-      const expectedList = new ListState<number>();
-      expectedList.pushAll([...heights, 30, 20]);
-      writeInternalListScrollState(expectedList, {
-        position: expectedPosition,
-        offset: expectedOffset,
-      });
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
+      const expectedList = createHeightRenderer(viewportHeight, "top", [
+        ...heights,
+        30,
+        20,
+      ]);
+      const expectedRenderer = expectedList.renderer;
+      expectedList.model.writeScroll(
+        { position: expectedPosition, offset: expectedOffset },
+        "internal",
+      );
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -776,58 +698,52 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "bottom", heights);
+      const renderer = list.renderer;
 
-      list.scrollTo(0, {
-        animated: false,
-        block: "start",
-      });
+      list.scrollTo({ index: 0, block: "start" }, { duration: 0 });
       renderer.render();
 
-      list.unshiftAll([30], {
+      list.prepend(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [0, 100, 200]) {
         now.current = time;
         renderer.render();
       }
 
-      list.applyScroll(-10);
+      list.scrollBy(-10);
       renderer.render();
-      const expectedPosition = list.position;
-      const expectedOffset = list.offset;
+      const expectedPosition = list.model.position;
+      const expectedOffset = list.model.offset;
 
-      list.unshiftAll([20], {
+      list.prepend(createHeightItems([20]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [200, 300, 400]) {
         now.current = time;
         renderer.render();
       }
 
-      const expectedList = new ListState<number>();
-      expectedList.pushAll([20, 30, ...heights]);
-      writeInternalListScrollState(expectedList, {
-        position: expectedPosition == null ? undefined : expectedPosition + 1,
-        offset: expectedOffset,
-      });
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "bottom",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
+      const expectedList = createHeightRenderer(viewportHeight, "bottom", [
+        20,
+        30,
+        ...heights,
+      ]);
+      const expectedRenderer = expectedList.renderer;
+      expectedList.model.writeScroll(
+        {
+          position: expectedPosition == null ? undefined : expectedPosition + 1,
+          offset: expectedOffset,
+        },
+        "internal",
+      );
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -839,59 +755,49 @@ describe("scrollTo auto-follow", () => {
     try {
       const viewportHeight = 100;
       const heights = [40, 40, 40];
-      const list = new ListState<number>();
-      list.pushAll(heights);
-      const renderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(viewportHeight, "top", heights);
+      const renderer = list.renderer;
 
-      list.scrollTo(heights.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      list.scrollTo(
+        { index: heights.length - 1, block: "end" },
+        { duration: 0 },
+      );
       renderer.render();
 
-      list.pushAll([30], {
+      list.append(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [0, 100, 200]) {
         now.current = time;
         renderer.render();
       }
 
-      list.scrollTo(1, {
-        animated: false,
-      });
+      list.scrollTo({ index: 1 }, { duration: 0 });
       const jumpedFeedback = createFeedback();
       renderer.render(jumpedFeedback);
       expect(jumpedFeedback.canAutoFollowBottom).toBe(true);
 
-      list.pushAll([20], {
+      list.append(createHeightItems([20]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
       for (const time of [200, 300, 400]) {
         now.current = time;
         renderer.render();
       }
 
-      const expectedList = new ListState<number>();
-      expectedList.pushAll([...heights, 30, 20]);
-      const expectedRenderer = createRenderer(viewportHeight, {
-        anchorMode: "top",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
-      expectedList.scrollToBottom({
-        animated: false,
-      });
+      const expectedList = createHeightRenderer(viewportHeight, "top", [
+        ...heights,
+        30,
+        20,
+      ]);
+      const expectedRenderer = expectedList.renderer;
+      expectedList.scrollTo({ edge: "bottom" }, { duration: 0 });
       expectedRenderer.render();
 
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }
@@ -901,49 +807,43 @@ describe("scrollTo auto-follow", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);
     try {
-      const list = new ListState<number>();
-      list.pushAll([40, 40, 40]);
-      const renderer = createRenderer(100, {
-        anchorMode: "bottom",
-        list,
-        renderItem: (height) => createNode(height),
-      });
+      const list = createHeightRenderer(100, "bottom", [40, 40, 40]);
+      const renderer = list.renderer;
 
       renderer.render();
-      list.pushAll([30], {
+      list.append(createHeightItems([30]), {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       now.current = 100;
       expect(renderer.render()).toBe(true);
 
-      list.applyScroll(5);
-      const expectedPosition = list.position;
-      const expectedOffset = list.offset;
+      list.scrollBy(5);
+      const expectedPosition = list.model.position;
+      const expectedOffset = list.model.offset;
 
-      const expectedList = new ListState<number>();
-      expectedList.pushAll([40, 40, 40, 30]);
-      writeInternalListScrollState(expectedList, {
-        position: expectedPosition,
-        offset: expectedOffset,
-      });
-      const expectedRenderer = createRenderer(100, {
-        anchorMode: "bottom",
-        list: expectedList,
-        renderItem: (height) => createNode(height),
-      });
+      const expectedList = createHeightRenderer(
+        100,
+        "bottom",
+        [40, 40, 40, 30],
+      );
+      const expectedRenderer = expectedList.renderer;
+      expectedList.model.writeScroll(
+        { position: expectedPosition, offset: expectedOffset },
+        "internal",
+      );
 
       now.current = 200;
       expect(renderer.render()).toBe(false);
       expectedRenderer.render();
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
 
       now.current = 300;
       renderer.render();
-      expect(list.position).toBe(expectedList.position);
-      expect(list.offset).toBeCloseTo(expectedList.offset);
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
     } finally {
       restoreNow();
     }

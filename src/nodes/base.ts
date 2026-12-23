@@ -24,7 +24,7 @@ export abstract class Group<
   /**
    * @param children Initial child nodes, in layout order.
    */
-  constructor(children: Node<C>[]) {
+  constructor(children: readonly Node<C>[]) {
     this.#children = [...children];
     replaceNodesParent([], this.#children, this);
   }
@@ -85,10 +85,42 @@ export class Wrapper<C extends CanvasRenderingContext2D> implements Node<C> {
   }
 
   draw(ctx: Context<C>, x: number, y: number): boolean {
-    return this.inner.draw(ctx, x, y);
+    return ctx.drawNode(this.inner, x, y, ctx.constraints);
   }
 
   hittest(ctx: Context<C>, test: HitTest): boolean {
-    return this.inner.hittest(ctx, test);
+    return ctx.hittestNode(this.inner, test, ctx.constraints);
   }
+}
+
+import type { NodeSpec } from "../types";
+class CustomNode<C extends CanvasRenderingContext2D> implements Node<C> {
+  constructor(private readonly spec: NodeSpec<C>) {
+    if (spec.children?.length) replaceNodesParent([], spec.children, this);
+  }
+  measure(ctx: Context<C>) {
+    return this.spec.measure(ctx);
+  }
+  measureMinContent(ctx: Context<C>) {
+    return (
+      this.spec.minContent?.(ctx) ?? ctx.measureNode(this, ctx.constraints)
+    );
+  }
+  draw(ctx: Context<C>, x: number, y: number) {
+    return (
+      this.spec.paint?.(ctx, x, y, ctx.measureNode(this, ctx.constraints)) ===
+      true
+    );
+  }
+  hittest(ctx: Context<C>, test: HitTest) {
+    return (
+      this.spec.hit?.(ctx, test, ctx.measureNode(this, ctx.constraints)) ===
+      true
+    );
+  }
+}
+export function custom<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(spec: NodeSpec<C>): Node<C> {
+  return new CustomNode(spec);
 }

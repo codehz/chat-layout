@@ -4,8 +4,10 @@ import {
   registerNodeParent,
   unregisterNodeParent,
 } from "@src/internal/node-registry";
-import { Fixed, Flex, Place } from "@src/nodes";
-import { BaseRenderer } from "@src/renderer";
+import { Fixed } from "@src/nodes/box";
+import { Flex } from "@src/nodes/flex";
+import { Place } from "@src/nodes/place";
+import { BaseRenderer } from "@src/renderer/base";
 import type {
   Box,
   Context,

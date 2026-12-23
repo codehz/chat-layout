@@ -1,22 +1,20 @@
 import {
-  type Context,
-  Flex,
-  FlexItem,
+  box,
+  column,
+  flexItem,
   type HitTest,
   type InlineSpan,
-  MultilineText,
   type Node,
-  PaddingBox,
-  Place,
-  ShrinkWrap,
-  Text,
+  paragraph,
+  place,
+  shrinkWrap,
+  text,
   type TextJustifyMode,
   type TextOverflowWrapMode,
-  Wrapper,
 } from "..";
 
 type C = CanvasRenderingContext2D;
-type Content = string | InlineSpan<C>[];
+type Content = string | readonly InlineSpan<C>[];
 export interface Message {
   id: number;
   mine: boolean;
@@ -61,24 +59,6 @@ export function toggleRecall(item: Message): Message {
   return { ...item, recalled: !item.recalled };
 }
 
-class Bubble extends PaddingBox<C> {
-  constructor(
-    inner: Node<C>,
-    readonly background: () => string,
-  ) {
-    super(inner, { left: 14, right: 14, top: 10, bottom: 10 });
-  }
-  draw(ctx: Context<C>, x: number, y: number) {
-    const { width, height } = ctx.measureNode(this, ctx.constraints);
-    ctx.with((g) => {
-      g.fillStyle = this.background();
-      g.beginPath();
-      g.roundRect(x, y, width, height, 13);
-      g.fill();
-    });
-    return super.draw(ctx, x, y);
-  }
-}
 interface RowOptions {
   onHit?: (test: HitTest) => void;
   hovered?: () => boolean;
@@ -86,18 +66,6 @@ interface RowOptions {
   justify?: TextJustifyMode | false;
   overflowWrap?: TextOverflowWrapMode;
   maxLines?: number;
-}
-class Detector extends Wrapper<C> {
-  constructor(
-    inner: Node<C>,
-    readonly options: RowOptions,
-  ) {
-    super(inner);
-  }
-  hittest(_ctx: Context<C>, test: HitTest) {
-    this.options.onHit?.(test);
-    return true;
-  }
 }
 export function messageRow(item: Message, options: RowOptions = {}): Node<C> {
   const { mine, recalled, quote, content, id } = item;
@@ -109,7 +77,7 @@ export function messageRow(item: Message, options: RowOptions = {}): Node<C> {
     maxLines,
   } = options;
   const align = mine ? "end" : "start";
-  const label = new Text(`${mine ? "我" : "林夏"}   #${id}`, {
+  const label = text(`${mine ? "我" : "林夏"}   #${id}`, {
     font: "500 12px system-ui",
     lineHeight: 16,
     color: "#64718a",
@@ -117,9 +85,9 @@ export function messageRow(item: Message, options: RowOptions = {}): Node<C> {
   const parts: Node<C>[] = [];
   if (!recalled && quote) {
     parts.push(
-      new FlexItem(
-        new Bubble(
-          new MultilineText(quote, {
+      flexItem(
+        box(
+          paragraph(quote, {
             font: "13px system-ui",
             lineHeight: 19,
             color: "#51627a",
@@ -127,7 +95,11 @@ export function messageRow(item: Message, options: RowOptions = {}): Node<C> {
             maxLines: 2,
             overflow: "ellipsis",
           }),
-          () => "#ffffffaa",
+          {
+            padding: { left: 14, right: 14, top: 10, bottom: 10 },
+            radius: 13,
+            fill: () => "#ffffffaa",
+          },
         ),
         { alignSelf: "stretch" },
       ),
@@ -135,14 +107,14 @@ export function messageRow(item: Message, options: RowOptions = {}): Node<C> {
   }
   parts.push(
     recalled
-      ? new Text("已撤回 · 点击恢复", {
+      ? text("已撤回 · 点击恢复", {
           font: "13px system-ui",
           lineHeight: 18,
           color: "#64718a",
           overflow: "ellipsis",
           ellipsisPosition: "middle",
         })
-      : new MultilineText(content, {
+      : paragraph(content, {
           font: `${size}px system-ui`,
           lineHeight: size + 8,
           color: "#192a42",
@@ -152,26 +124,24 @@ export function messageRow(item: Message, options: RowOptions = {}): Node<C> {
           overflow: "ellipsis",
         }),
   );
-  const bubble = new Bubble(
-    new Flex(parts, { direction: "column", gap: 6, alignItems: "start" }),
-    () => {
+  const bubble = box(column(parts, { gap: 6, alignItems: "start" }), {
+    padding: { left: 14, right: 14, top: 10, bottom: 10 },
+    radius: 13,
+    fill: () => {
       if (hovered?.()) return mine ? "#9fe6d7" : "#e4ebff";
       return recalled ? "#e8edf4" : mine ? "#c5f4e9" : "#fff";
     },
-  );
-  const body = new ShrinkWrap(
-    new Flex([label, bubble], {
-      direction: "column",
-      gap: 5,
-      alignItems: align,
-    }),
+  });
+  const body = shrinkWrap(
+    column([label, bubble], { gap: 5, alignItems: align }),
     { preferredMinWidth: 120 },
   );
-  const row = new PaddingBox(new Place(body, { align }), {
-    left: mine ? 48 : 18,
-    right: mine ? 18 : 48,
-    top: 8,
-    bottom: 8,
+  const row = box(place(body, { align }), {
+    padding: { left: mine ? 48 : 18, right: mine ? 18 : 48, top: 8, bottom: 8 },
+    onHit: (test) => {
+      options.onHit?.(test);
+      return true;
+    },
   });
-  return new Detector(row, options);
+  return row;
 }

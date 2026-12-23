@@ -3,7 +3,11 @@ import type {
   ListPadding,
   ListUnderflowAlign,
 } from "@src/renderer";
-import { ListRenderer, ListState } from "@src/renderer";
+import type { ListKey } from "@src/renderer/list-state";
+import {
+  ListController,
+  type ListOptions,
+} from "@src/renderer/virtualized/list";
 import type { Box, Context, HitTest, Node } from "@src/types";
 
 import { createGraphics, mockPerformanceNow } from "./graphics";
@@ -16,10 +20,16 @@ export {
 type C = CanvasRenderingContext2D;
 
 export type VirtualizedProbeItem = {
+  key?: string;
   id: string;
   height: number;
   innerAlpha?: number;
   hit?: boolean;
+};
+
+export type HeightItem = {
+  key: number;
+  height: number;
 };
 
 export type DrawProbe = {
@@ -28,17 +38,21 @@ export type DrawProbe = {
   y: number;
 };
 
-export function createListRenderer<T extends {}>(
+let nextHeightKey = 0;
+
+export function createHeightItem(height: number): HeightItem {
+  return { key: nextHeightKey++, height };
+}
+
+export function createHeightItems(heights: readonly number[]): HeightItem[] {
+  return heights.map((height) => createHeightItem(height));
+}
+
+export function createListRenderer<T extends {}, K extends ListKey>(
   viewportHeight: number,
-  options: {
-    anchorMode: ListAnchorMode;
-    underflowAlign?: ListUnderflowAlign;
-    padding?: ListPadding;
-    list: ListState<T>;
-    renderItem: (item: T) => Node<C>;
-  },
-): ListRenderer<C, T> {
-  return new ListRenderer(createGraphics(viewportHeight), options);
+  options: ListOptions<T, K, C>,
+): ListController<T, K, C> {
+  return new ListController(createGraphics(viewportHeight), options);
 }
 
 export function readDrawY(draws: DrawProbe[], id: string): number | undefined {
@@ -74,34 +88,36 @@ export function createTrackedItemNode(
 
 export function createTrackedRenderer<T extends VirtualizedProbeItem>(
   anchorMode: ListAnchorMode,
-  items: T[],
+  items: readonly T[],
   draws: DrawProbe[],
   hits: string[] = [],
   viewportHeight = 120,
   underflowAlign: ListUnderflowAlign = "top",
   padding?: ListPadding,
-): { list: ListState<T>; renderer: ListRenderer<C, T> } {
-  const list = new ListState<T>(items);
+) {
+  const list = createListRenderer<T, string>(viewportHeight, {
+    anchorMode,
+    underflowAlign,
+    padding,
+    items,
+    key: (item) => item.key ?? item.id,
+    renderItem: (item) => createTrackedItemNode(item, draws, hits),
+  });
   return {
     list,
-    renderer: createListRenderer(viewportHeight, {
-      anchorMode,
-      underflowAlign,
-      padding,
-      list,
-      renderItem: (item) => createTrackedItemNode(item, draws, hits),
-    }),
+    model: list.model,
+    renderer: list.renderer,
   };
 }
 
 export function createTopTrackedRenderer<T extends VirtualizedProbeItem>(
-  items: T[],
+  items: readonly T[],
   draws: DrawProbe[],
   hits: string[] = [],
   viewportHeight = 120,
   underflowAlign: ListUnderflowAlign = "top",
   padding?: ListPadding,
-): { list: ListState<T>; renderer: ListRenderer<C, T> } {
+) {
   return createTrackedRenderer(
     "top",
     items,
@@ -114,13 +130,13 @@ export function createTopTrackedRenderer<T extends VirtualizedProbeItem>(
 }
 
 export function createBottomTrackedRenderer<T extends VirtualizedProbeItem>(
-  items: T[],
+  items: readonly T[],
   draws: DrawProbe[],
   hits: string[] = [],
   viewportHeight = 120,
   underflowAlign: ListUnderflowAlign = "top",
   padding?: ListPadding,
-): { list: ListState<T>; renderer: ListRenderer<C, T> } {
+) {
   return createTrackedRenderer(
     "bottom",
     items,

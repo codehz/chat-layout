@@ -1,57 +1,27 @@
-/**
- * Mutable list state shared with virtualized renderers.
- */
 import { ListBuffer } from "./list-buffer";
-import {
-  isObjectIdentityCandidate,
-  normalizeDeleteAnimation,
-  normalizeInsertAnimation,
-  normalizeScrollToOptions,
-  normalizeUpdateAnimation,
-} from "./list-state-normalize";
-export interface UpdateListItemAnimationOptions {
-  /** Animation duration in milliseconds. */
-  duration?: number;
-}
-
-export interface DeleteListItemAnimationOptions {
-  /** Animation duration in milliseconds. */
-  duration?: number;
-}
-
-export interface InsertListItemsAnimationOptions {
-  /** Animation duration in milliseconds. */
-  duration?: number;
-  /** Auto-follow the insertion edge when the viewport was already pinned there. */
-  autoFollow?: boolean;
-}
-
-export type PushListItemsAnimationOptions = InsertListItemsAnimationOptions;
-
-export type UnshiftListItemsAnimationOptions = InsertListItemsAnimationOptions;
-
-export interface ScrollToOptions {
-  /** Whether to animate the jump. Defaults to `true`. */
-  animated?: boolean;
-  /** Which edge of the item should align with the viewport. */
-  block?: "start" | "center" | "end";
-  /** Animation duration in milliseconds. */
-  duration?: number;
-  /** Called after the scroll completes or finishes animating. */
-  onComplete?: () => void;
-}
-
+import { normalizeDuration } from "./list-state-normalize";
+import type { JumpBlock } from "./virtualized/anchor-model";
+import type { ListReader } from "./virtualized/solver";
+export type ListKey = string | number;
+export type Motion = { duration?: number };
+export type InsertOptions = Motion & { follow?: boolean };
+export type ScrollTarget<K extends ListKey> =
+  | { key: K; index?: never; edge?: never; block?: JumpBlock }
+  | { index: number; key?: never; edge?: never; block?: JumpBlock }
+  | { edge: "top" | "bottom"; key?: never; index?: never; block?: never };
+export type ScrollOptions = Motion & { onComplete?: () => void };
 type ListUpdateChange<T extends {}> = {
   type: "update";
   prevItem: T;
   nextItem: T;
-  animation: UpdateListItemAnimationOptions | undefined;
+  animation: Motion | undefined;
 };
 
 type ListDeleteChange<T extends {}> = {
   type: "delete";
+  index: number;
   item: T;
-  animation: DeleteListItemAnimationOptions | undefined;
+  animation: Motion | undefined;
 };
 
 export type ListDeleteFinalizeChange<T extends {}> = {
@@ -63,13 +33,13 @@ export type ListDeleteFinalizeChange<T extends {}> = {
 type ListUnshiftChange = {
   type: "unshift";
   count: number;
-  animation: UnshiftListItemsAnimationOptions | undefined;
+  animation: InsertOptions | undefined;
 };
 
 type ListPushChange = {
   type: "push";
   count: number;
-  animation: PushListItemsAnimationOptions | undefined;
+  animation: InsertOptions | undefined;
 };
 
 type ListResetChange = {
@@ -89,99 +59,6 @@ export type ListStateChange<T extends {}> =
   | ListResetChange
   | ListSetChange;
 
-type InternalListChange<T extends {}> =
-  | {
-      type: "push";
-      items: readonly T[];
-      animation: PushListItemsAnimationOptions | undefined;
-      time: number;
-    }
-  | {
-      type: "unshift";
-      items: readonly T[];
-      animation: UnshiftListItemsAnimationOptions | undefined;
-      time: number;
-    }
-  | { type: "set"; items: readonly T[]; time: number }
-  | { type: "reset"; items: readonly T[]; time: number }
-  | {
-      type: "update";
-      prevItem: T;
-      nextItem: T;
-      animation: UpdateListItemAnimationOptions | undefined;
-      time: number;
-    }
-  | {
-      type: "delete";
-      item: T;
-      animation: DeleteListItemAnimationOptions | undefined;
-      time: number;
-    };
-
-type ListScrollToIndexCommand = {
-  type: "index";
-  index: number;
-  options: ScrollToOptions;
-};
-
-type ListScrollToBoundaryCommand = {
-  type: "boundary";
-  boundary: "top" | "bottom";
-  options: ScrollToOptions;
-};
-
-export type ListScrollCommand =
-  ListScrollToIndexCommand | ListScrollToBoundaryCommand;
-
-export type ListScrollMutationSource = "external" | "internal";
-
-const listScrollCommandQueues = new WeakMap<
-  ListState<{}>,
-  ListScrollCommand[]
->();
-
-const externalScrollVersions = new WeakMap<object, number>();
-
-type ListScrollStatePatch = {
-  position?: number | undefined;
-  offset?: number;
-};
-
-const WRITE_LIST_SCROLL_STATE = Symbol("writeListScrollState");
-const FINALIZE_LIST_DELETE = Symbol("finalizeListDelete");
-const CONSUME_LIST_CHANGES = Symbol("consumeListChanges");
-const BEGIN_LIST_FRAME = Symbol("beginListFrame");
-const END_LIST_FRAME = Symbol("endListFrame");
-const HAS_LIST_CHANGES = Symbol("hasListChanges");
-const LIST_SCROLL_COMMAND_TIME = Symbol("listScrollCommandTime");
-
-type InternalListStateWriter = {
-  [WRITE_LIST_SCROLL_STATE]: (
-    patch: ListScrollStatePatch,
-    source: ListScrollMutationSource,
-  ) => void;
-};
-
-type InternalListStateDeleteFinalizer<T extends {}> = {
-  [FINALIZE_LIST_DELETE]: (item: T) => ListDeleteFinalizeChange<T> | undefined;
-};
-
-type InternalListChangeConsumer<T extends {}> = {
-  [CONSUME_LIST_CHANGES]: (
-    visit: (change: ListStateChange<T>, time: number) => void,
-  ) => void;
-};
-
-type InternalListFrameController = {
-  [BEGIN_LIST_FRAME]: () => void;
-  [END_LIST_FRAME]: () => void;
-  [HAS_LIST_CHANGES]: () => boolean;
-};
-
-type TimestampedListScrollCommand = ListScrollCommand & {
-  [LIST_SCROLL_COMMAND_TIME]?: number;
-};
-
 function normalizePosition(value: number | undefined): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.trunc(value)
@@ -192,504 +69,183 @@ function normalizeOffset(value: number): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-export function readExternalScrollVersion<T extends {}>(
-  list: ListState<T>,
-): number {
-  return externalScrollVersions.get(list) ?? 0;
-}
-
-export function writeInternalListScrollState<T extends {}>(
-  list: ListState<T>,
-  state: {
-    position: number | undefined;
-    offset: number;
-  },
-): void {
-  (list as unknown as InternalListStateWriter)[WRITE_LIST_SCROLL_STATE](
-    state,
-    "internal",
-  );
-}
-
-export function finalizeInternalListDelete<T extends {}>(
-  list: ListState<T>,
-  item: T,
-): ListDeleteFinalizeChange<T> | undefined {
-  return (list as unknown as InternalListStateDeleteFinalizer<T>)[
-    FINALIZE_LIST_DELETE
-  ](item);
-}
-
-export function consumeInternalListChanges<T extends {}>(
-  list: ListState<T>,
-  visit: (change: ListStateChange<T>, time: number) => void,
-): void {
-  (list as unknown as InternalListChangeConsumer<T>)[CONSUME_LIST_CHANGES](
-    visit,
-  );
-}
-
-export function beginInternalListFrame<T extends {}>(list: ListState<T>): void {
-  (list as unknown as InternalListFrameController)[BEGIN_LIST_FRAME]();
-}
-
-export function endInternalListFrame<T extends {}>(list: ListState<T>): void {
-  (list as unknown as InternalListFrameController)[END_LIST_FRAME]();
-}
-
-export function hasInternalListChanges<T extends {}>(
-  list: ListState<T>,
-): boolean {
-  return (list as unknown as InternalListFrameController)[HAS_LIST_CHANGES]();
-}
-
-function enqueueListScrollCommand<T extends {}>(
-  list: ListState<T>,
-  command: ListScrollCommand,
-): void {
-  const key = list as unknown as ListState<{}>;
-  let queue = listScrollCommandQueues.get(key);
-  if (queue == null) {
-    queue = [];
-    listScrollCommandQueues.set(key, queue);
+/** Only the solver and animation pipeline see the sparse, visual sequence. */
+export class ListState<
+  T extends {},
+  K extends ListKey,
+> implements ListReader<T> {
+  live: ListBuffer<T, K>;
+  readonly exits: { index: number; item: T }[] = [];
+  position?: number;
+  offset = 0;
+  externalScrollVersion = 0;
+  pending?:
+    | ListStateChange<T>
+    | { type: "scroll"; target: ScrollTarget<K>; options: ScrollOptions };
+  constructor(
+    readonly key: (item: T) => K,
+    items?: readonly T[],
+  ) {
+    this.live = new ListBuffer(key, items);
   }
-  const timestampedCommand = command as TimestampedListScrollCommand;
-  Object.defineProperty(timestampedCommand, LIST_SCROLL_COMMAND_TIME, {
-    value: performance.now(),
-    configurable: true,
-  });
-  queue.push(timestampedCommand);
-}
-
-export function drainInternalListScrollCommands<T extends {}>(
-  list: ListState<T>,
-): ListScrollCommand[] {
-  const key = list as unknown as ListState<{}>;
-  const queue = listScrollCommandQueues.get(key);
-  if (queue == null || queue.length === 0) {
-    return [];
-  }
-  listScrollCommandQueues.delete(key);
-  return queue;
-}
-
-export function readInternalListScrollCommandTime(
-  command: ListScrollCommand,
-): number | undefined {
-  return (command as TimestampedListScrollCommand)[LIST_SCROLL_COMMAND_TIME];
-}
-
-export class ListState<T extends {}> {
-  #buffer: ListBuffer<T>;
-  #changes: InternalListChange<T>[] = [];
-  #pendingDeletes = new Set<T>();
-  #frameActive = false;
-  #offset = 0;
-  #position: number | undefined;
-
-  /** Pixel offset from the anchored item edge. */
-  get offset(): number {
-    return this.#offset;
+  get length() {
+    return this.live.length + this.exits.length;
   }
 
-  /** Anchor item index, or `undefined` to use the renderer default. */
-  get position(): number | undefined {
-    return this.#position;
-  }
-
-  /** Number of committed items. */
-  get length(): number {
-    return this.#buffer.length;
-  }
-
-  /** Returns the committed item at `index`, or `undefined` when out of range. */
-  at(index: number): T | undefined {
-    return this.#buffer.at(index);
-  }
-
-  /** Returns the committed index of `item`, or `-1` when absent. */
-  indexOf(item: T): number {
-    return this.#buffer.indexOf(item);
-  }
-
-  /** Iterates committed items in logical order without copying. */
-  [Symbol.iterator](): IterableIterator<T> {
-    return this.#buffer[Symbol.iterator]();
-  }
-
-  /**
-   * @param items Initial list items.
-   */
-  constructor(items: readonly T[] = []) {
-    this.#buffer = new ListBuffer(items);
-  }
-
-  /** Prepends one or more items. */
-  unshift(...items: T[]): void {
-    this.unshiftAll(items);
-  }
-
-  /** Prepends an array of items. */
-  unshiftAll(
-    items: readonly T[],
-    animation?: UnshiftListItemsAnimationOptions,
-  ): void {
-    if (items.length === 0) {
-      return;
+  // Exit j has index-j live predecessors. Equal ranks belong before i.
+  toVisual(i: number) {
+    let lo = 0,
+      hi = this.exits.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (this.exits[mid]!.index - mid <= i) lo = mid + 1;
+      else hi = mid;
     }
-    this.#changes.push({
-      type: "unshift",
-      items,
-      animation: normalizeInsertAnimation(animation),
-      time: performance.now(),
-    });
+    return i + lo;
   }
-
-  /** Appends one or more items. */
-  push(...items: T[]): void {
-    this.pushAll(items);
-  }
-
-  /** Appends an array of items. */
-  pushAll(
-    items: readonly T[],
-    animation?: PushListItemsAnimationOptions,
-  ): void {
-    if (items.length === 0) {
-      return;
+  #before(p: number) {
+    let lo = 0,
+      hi = this.exits.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (this.exits[mid]!.index < p) lo = mid + 1;
+      else hi = mid;
     }
-    this.#changes.push({
-      type: "push",
-      items,
-      animation: normalizeInsertAnimation(animation),
-      time: performance.now(),
-    });
+    return lo;
   }
-
-  /**
-   * Updates an existing item by object identity.
-   */
-  update(
-    targetItem: T,
-    nextItem: T,
-    animation?: UpdateListItemAnimationOptions,
-  ): void {
-    if (
-      !isObjectIdentityCandidate(targetItem) ||
-      !isObjectIdentityCandidate(nextItem)
-    ) {
-      throw new TypeError("update() only supports object items.");
-    }
-    if (targetItem === nextItem) {
-      throw new Error(
-        "update() requires nextItem to be a new object reference.",
-      );
-    }
-    this.#changes.push({
-      type: "update",
-      prevItem: targetItem,
-      nextItem,
-      animation: normalizeUpdateAnimation(animation),
-      time: performance.now(),
-    });
+  toLive(p: number) {
+    if (!this.exits.length) return p;
+    const j = this.#before(p);
+    return this.exits[j]?.index === p ? undefined : p - j;
   }
-
-  /**
-   * Starts deleting an existing item by object identity.
-   */
-  delete(item: T, animation?: DeleteListItemAnimationOptions): void {
-    if (!isObjectIdentityCandidate(item)) {
-      throw new TypeError("delete() only supports object items.");
-    }
-    this.#changes.push({
-      type: "delete",
-      item,
-      animation: normalizeDeleteAnimation(animation),
-      time: performance.now(),
-    });
-  }
-
-  /** Replaces the full item collection while preserving scroll state. */
-  replaceAll(items: readonly T[]): void {
-    this.#changes.push({
-      type: "set",
-      items,
-      time: performance.now(),
-    });
-  }
-
-  /**
-   * Replaces all items and clears scroll state.
-   */
-  reset(items: readonly T[] = []): void {
-    this.#changes.push({
-      type: "reset",
-      items,
-      time: performance.now(),
-    });
-  }
-
-  /** Applies a relative pixel scroll delta. */
-  applyScroll(delta: number): void {
-    this.#writeScrollState(
-      {
-        offset: this.#offset + delta,
-      },
-      "external",
+  get logicalPosition() {
+    if (this.position === undefined || !this.live.length) return undefined;
+    if (!this.exits.length) return this.position;
+    return Math.min(
+      this.live.length - 1,
+      this.position - this.#before(this.position),
     );
   }
-
-  /** Scrolls the viewport to the requested item index. */
-  scrollTo(index: number, options: ScrollToOptions = {}): void {
-    enqueueListScrollCommand(this, {
-      type: "index",
-      index,
-      options: normalizeScrollToOptions(options),
-    });
+  boundary(edge: "top" | "bottom") {
+    if (!this.live.length) return undefined;
+    return this.toVisual(edge === "top" ? 0 : this.live.length - 1);
   }
-
-  /**
-   * Scrolls the viewport to the visual top edge and arms top auto-follow immediately.
-   */
-  scrollToTop(options: ScrollToOptions = {}): void {
-    enqueueListScrollCommand(this, {
-      type: "boundary",
-      boundary: "top",
-      options: normalizeScrollToOptions(options),
-    });
+  at(p: number) {
+    if (!this.exits.length) return this.live.at(p);
+    const j = this.#before(p),
+      exit = this.exits[j];
+    return exit?.index === p ? exit.item : this.live.at(p - j);
   }
-
-  /**
-   * Scrolls the viewport to the visual bottom edge and arms bottom auto-follow immediately.
-   */
-  scrollToBottom(options: ScrollToOptions = {}): void {
-    enqueueListScrollCommand(this, {
-      type: "boundary",
-      boundary: "bottom",
-      options: normalizeScrollToOptions(options),
-    });
+  indexOf(item: T) {
+    const i = this.live.indexOfKey(this.key(item));
+    if (i >= 0 && Object.is(item, this.live.at(i))) return this.toVisual(i);
+    return this.exits.find((e) => Object.is(e.item, item))?.index ?? -1;
   }
-
-  [WRITE_LIST_SCROLL_STATE](
-    patch: ListScrollStatePatch,
-    source: ListScrollMutationSource,
-  ): void {
-    this.#writeScrollState(patch, source);
-  }
-
-  [FINALIZE_LIST_DELETE](item: T): ListDeleteFinalizeChange<T> | undefined {
-    return this.#finalizeDelete(item);
-  }
-
-  [CONSUME_LIST_CHANGES](
-    visit: (change: ListStateChange<T>, time: number) => void,
-  ): void {
-    if (this.#changes.length === 0) {
-      return;
-    }
-    const batch = this.#changes;
-    this.#changes = [];
-    for (let i = 0; i < batch.length; i++) {
-      this.#applyChange(batch[i]!, visit);
-    }
-  }
-
-  [BEGIN_LIST_FRAME](): void {
-    if (this.#frameActive) {
-      throw new Error("ListState is already being rendered.");
-    }
-    this.#frameActive = true;
-  }
-
-  [END_LIST_FRAME](): void {
-    this.#frameActive = false;
-  }
-
-  [HAS_LIST_CHANGES](): boolean {
-    return this.#changes.length > 0;
-  }
-
-  #applyChange(
-    command: InternalListChange<T>,
-    visit: (change: ListStateChange<T>, time: number) => void,
-  ): void {
-    switch (command.type) {
-      case "push": {
-        this.#buffer.insert("push", command.items);
-        visit(
-          {
-            type: "push",
-            count: command.items.length,
-            animation: command.animation,
-          },
-          command.time,
-        );
-        break;
+  insert(
+    side: "push" | "unshift",
+    items: readonly T[],
+    animation: InsertOptions | undefined,
+    cancel: (item: T) => void,
+  ) {
+    if (this.exits.length) {
+      const keys = new Set<K>();
+      // Validate even late array getters before disturbing an existing exit.
+      const batch: T[] = [];
+      for (const item of items) {
+        const key = this.live.keyOf(item);
+        if (keys.has(key) || this.live.indexOfKey(key) >= 0)
+          throw new Error("Duplicate list key.");
+        keys.add(key);
+        batch.push(item);
       }
-      case "unshift": {
-        this.#buffer.insert("unshift", command.items);
-        if (this.#position != null) {
-          this.#writeScrollState(
-            {
-              position: this.#position + command.items.length,
-            },
-            "internal",
-          );
-        }
-        visit(
-          {
-            type: "unshift",
-            count: command.items.length,
-            animation: command.animation,
-          },
-          command.time,
-        );
-        break;
+      for (let j = this.exits.length - 1; j >= 0; j--) {
+        const item = this.exits[j]!.item;
+        if (keys.has(this.key(item))) cancel(item);
       }
-      case "set": {
-        const replacement = new ListBuffer(command.items);
-        this.#buffer = replacement;
-        this.#pendingDeletes.clear();
-        visit({ type: "set" }, command.time);
-        break;
-      }
-      case "reset": {
-        const replacement = new ListBuffer(command.items);
-        this.#buffer = replacement;
-        this.#pendingDeletes.clear();
-        this.#writeScrollState(
-          {
-            position: undefined,
-            offset: 0,
-          },
-          "internal",
-        );
-        visit({ type: "reset" }, command.time);
-        break;
-      }
-      case "update": {
-        const { prevItem, nextItem } = command;
-        const index = this.#buffer.indexOf(prevItem);
-        if (index < 0) {
-          throw new Error("update() targetItem is not present in the list.");
-        }
-        if (this.#pendingDeletes.has(prevItem)) {
-          throw new Error("update() targetItem is pending deletion.");
-        }
-        if (this.#buffer.indexOf(nextItem) >= 0) {
-          throw new Error("update() nextItem is already present in the list.");
-        }
-        const committedPrevItem = this.#buffer.at(index)!;
-        this.#buffer.set(index, nextItem);
-        visit(
-          {
-            type: "update",
-            prevItem: committedPrevItem,
-            nextItem,
-            animation: command.animation,
-          },
-          command.time,
-        );
-        break;
-      }
-      case "delete": {
-        const { item } = command;
-        const index = this.#buffer.indexOf(item);
-        if (index < 0) {
-          throw new Error("delete() item is not present in the list.");
-        }
-        if (this.#pendingDeletes.has(item)) {
-          break;
-        }
-        if ((command.animation?.duration ?? 0) > 0) {
-          this.#pendingDeletes.add(item);
-          visit(
-            {
-              type: "delete",
-              item,
-              animation: command.animation,
-            },
-            command.time,
-          );
-        } else {
-          this.#pendingDeletes.add(item);
-          const event = this.#finalizeDelete(item);
-          if (event != null) {
-            visit(event, command.time);
-          }
-        }
-        break;
-      }
+      items = batch;
     }
+    const count = items.length;
+    this.live.insert(side, items);
+    if (side === "unshift") {
+      if (this.position !== undefined) this.position += count;
+      for (const e of this.exits) e.index += count;
+    }
+    this.pending = { type: side, count, animation };
   }
-
-  #finalizeDelete(item: T): ListDeleteFinalizeChange<T> | undefined {
-    if (!this.#pendingDeletes.has(item)) {
-      return undefined;
-    }
-    const index = this.#buffer.indexOf(item);
-    this.#pendingDeletes.delete(item);
-    if (index < 0) {
-      return undefined;
-    }
-    this.#buffer.remove(index);
-    const length = this.#buffer.length;
-    if (length === 0) {
-      this.#writeScrollState(
-        {
-          position: undefined,
-          offset: 0,
-        },
-        "internal",
-      );
-    } else if (this.#position != null) {
-      if (this.#position > index) {
-        this.#writeScrollState(
-          {
-            position: this.#position - 1,
-          },
-          "internal",
-        );
-      } else if (this.#position === index) {
-        this.#writeScrollState(
-          {
-            position: Math.min(index, length - 1),
-          },
-          "internal",
-        );
-      }
-    }
-    return {
-      type: "delete-finalize",
-      index,
-      item,
-    };
+  update(i: number, nextItem: T, animation?: Motion) {
+    const prevItem = this.live.at(i);
+    if (prevItem === undefined) throw new Error("List item is not present.");
+    this.live.set(i, nextItem);
+    this.pending = { type: "update", prevItem, nextItem, animation };
   }
-
-  #writeScrollState(
-    patch: ListScrollStatePatch,
-    source: ListScrollMutationSource,
+  remove(i: number, animation?: Motion) {
+    const item = this.live.at(i);
+    if (item === undefined) throw new Error("List item is not present.");
+    const index = this.toVisual(i);
+    this.live.remove(i);
+    if (normalizeDuration(animation?.duration)) {
+      this.exits.splice(this.#before(index), 0, { index, item });
+      this.pending = { type: "delete", index, item, animation };
+    } else this.pending = this.#finalizeDelete(index, item);
+  }
+  finalizeExit(item: T) {
+    const j = this.exits.findIndex((e) => Object.is(e.item, item));
+    if (j < 0) return;
+    const { index } = this.exits[j]!;
+    this.exits.splice(j, 1);
+    return this.#finalizeDelete(index, item);
+  }
+  #finalizeDelete(index: number, item: T): ListDeleteFinalizeChange<T> {
+    for (const e of this.exits) if (e.index > index) e.index--;
+    if (!this.length)
+      this.writeScroll({ position: undefined, offset: 0 }, "internal");
+    else if (this.position !== undefined) {
+      if (this.position > index) this.position--;
+      else if (this.position === index)
+        this.position = Math.min(index, this.length - 1);
+    }
+    return { type: "delete-finalize", index, item };
+  }
+  clearExits() {
+    this.position = this.logicalPosition;
+    this.exits.length = 0;
+    if (!this.length) this.offset = 0;
+  }
+  replace(items: readonly T[], preserve = false) {
+    const next = new ListBuffer(this.key, items);
+    const position = preserve && next.length ? this.logicalPosition : undefined;
+    this.live = next;
+    this.exits.length = 0;
+    this.writeScroll(
+      { position, offset: preserve && next.length ? this.offset : 0 },
+      "internal",
+    );
+    this.pending = { type: preserve ? "set" : "reset" };
+  }
+  writeScroll(
+    patch: { position?: number; offset?: number },
+    source: "external" | "internal",
   ): void {
     let changed = false;
 
     if ("position" in patch) {
       const nextPosition = normalizePosition(patch.position);
-      if (!Object.is(this.#position, nextPosition)) {
-        this.#position = nextPosition;
+      if (!Object.is(this.position, nextPosition)) {
+        this.position = nextPosition;
         changed = true;
       }
     }
 
     if ("offset" in patch) {
       const nextOffset = normalizeOffset(patch.offset ?? 0);
-      if (!Object.is(this.#offset, nextOffset)) {
-        this.#offset = nextOffset;
+      if (!Object.is(this.offset, nextOffset)) {
+        this.offset = nextOffset;
         changed = true;
       }
     }
 
     if (changed && source === "external") {
-      externalScrollVersions.set(this, readExternalScrollVersion(this) + 1);
+      this.externalScrollVersion++;
     }
   }
 }

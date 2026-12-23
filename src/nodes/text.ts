@@ -40,7 +40,7 @@ export class MultilineText<
    * @param options Text layout and drawing options.
    */
   constructor(
-    readonly text: string | readonly Readonly<InlineSpan<C>>[],
+    readonly text: TextContent<C>,
     readonly options: Readonly<MultilineTextOptions<C>>,
   ) {}
 
@@ -75,7 +75,7 @@ export class Text<C extends CanvasRenderingContext2D> implements Node<C> {
    * @param options Text layout and drawing options.
    */
   constructor(
-    readonly text: string | readonly Readonly<InlineSpan<C>>[],
+    readonly text: TextContent<C>,
     readonly options: Readonly<TextOptions<C>>,
   ) {}
 
@@ -105,4 +105,21 @@ export class Text<C extends CanvasRenderingContext2D> implements Node<C> {
   ): boolean {
     return false;
   }
+}
+
+export type TextContent<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+> = string | readonly Readonly<InlineSpan<C>>[];
+export function text<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(content: TextContent<C>, options: Readonly<TextOptions<C>>): Node<C> {
+  return new Text(content, options);
+}
+export function paragraph<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(
+  content: TextContent<C>,
+  options: Readonly<MultilineTextOptions<C>>,
+): Node<C> {
+  return new MultilineText(content, options);
 }

@@ -24,6 +24,10 @@ function createController(params?: {
   heights?: number[];
   state?: State;
   viewportHeight?: number;
+  getBoundaryIndex?: (
+    edge: "top" | "bottom",
+    itemCount: number,
+  ) => number | undefined;
 }) {
   let heights = params?.heights ?? [20, 20, 20];
   let state: State = params?.state ?? { position: 0, offset: 0 };
@@ -40,9 +44,6 @@ function createController(params?: {
     if (source === "external") externalVersion++;
   };
   const controller = new JumpController({
-    minJumpDuration: 160,
-    maxJumpDuration: 420,
-    jumpDurationPerPixel: 0.7,
     getItemCount: () => heights.length,
     readListState: () => ({ ...state }),
     readExternalScrollVersion: () => externalVersion,
@@ -83,6 +84,14 @@ function createController(params?: {
       ),
     clampItemIndex: (index) => clampItemIndex(index, heights.length),
     getItemHeight: getHeight,
+    getBoundaryIndex: (edge) =>
+      params?.getBoundaryIndex
+        ? params.getBoundaryIndex(edge, heights.length)
+        : heights.length === 0
+          ? undefined
+          : edge === "top"
+            ? 0
+            : heights.length - 1,
   });
   return {
     controller,
@@ -252,7 +261,7 @@ describe("jump controller", () => {
         count: 1,
         animation: {
           duration: 100,
-          autoFollow: true,
+          follow: true,
         },
       });
 
@@ -263,7 +272,7 @@ describe("jump controller", () => {
         count: 1,
         animation: {
           duration: 100,
-          autoFollow: true,
+          follow: true,
         },
       });
 
@@ -316,7 +325,7 @@ describe("jump controller", () => {
       count: 1,
       animation: {
         duration: 220,
-        autoFollow: true,
+        follow: true,
       },
     });
 
@@ -349,7 +358,7 @@ describe("jump controller", () => {
         count: 1,
         animation: {
           duration: 200,
-          autoFollow: true,
+          follow: true,
         },
       });
 
@@ -364,7 +373,7 @@ describe("jump controller", () => {
         count: 1,
         animation: {
           duration: 200,
-          autoFollow: true,
+          follow: true,
         },
       });
 
@@ -453,7 +462,7 @@ describe("jump controller", () => {
       count: 1,
       animation: {
         duration: 100,
-        autoFollow: true,
+        follow: true,
       },
     });
 
@@ -602,7 +611,7 @@ describe("jump controller", () => {
       bottom: true,
     });
 
-    harness.controller.jumpToBoundary("bottom", { animated: false });
+    harness.controller.jumpToBoundary("bottom", { duration: 0 });
     expect(harness.controller.getAutoFollowCapabilities()).toEqual({
       top: true,
       bottom: true,
@@ -613,5 +622,131 @@ describe("jump controller", () => {
       top: false,
       bottom: true,
     });
+  });
+  test("jumps without an explicit duration complete immediately and run onComplete synchronously", () => {
+    const harness = createController({
+      heights: [20, 20, 20, 20],
+      state: { position: 0, offset: 0 },
+      viewportHeight: 20,
+    });
+    let completed = 0;
+    harness.controller.jumpTo(2, {
+      onComplete: () => {
+        completed += 1;
+      },
+    });
+    expect(harness.getState().position).toBe(2);
+    expect(completed).toBe(1);
+    expect(harness.controller.prepare(0)).toBe(false);
+  });
+
+  test("zero and invalid durations complete immediately while positive durations cap at 420ms", () => {
+    for (const duration of [0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const harness = createController({
+        heights: [20, 20, 20, 20],
+        state: { position: 0, offset: 0 },
+        viewportHeight: 20,
+      });
+      harness.controller.jumpTo(2, { duration });
+      expect(harness.getState().position).toBe(2);
+      expect(harness.controller.prepare(0)).toBe(false);
+    }
+
+    const capped = createController({
+      heights: [20, 20, 20, 20],
+      state: { position: 0, offset: 0 },
+      viewportHeight: 20,
+    });
+    capped.controller.jumpTo(3, { duration: 1000 }, 0);
+    expect(capped.controller.prepare(419)).toBe(true);
+    expect(capped.controller.prepare(420)).toBe(false);
+    expect(capped.controller.finishFrame(false)).toBe(false);
+    expect(capped.getState().position).toBe(3);
+  });
+
+  test("deleting the targeted row cancels the jump before exit finalization", () => {
+    const harness = createController({
+      heights: [20, 20, 20, 20],
+      state: { position: 0, offset: 0 },
+      viewportHeight: 20,
+    });
+    let completed = 0;
+    harness.controller.jumpTo(
+      2,
+      {
+        duration: 200,
+        onComplete: () => {
+          completed += 1;
+        },
+      },
+      0,
+    );
+    harness.controller.handleListStateChange(
+      { type: "delete", index: 2, item: {}, animation: undefined },
+      10,
+    );
+    expect(harness.controller.prepare(10)).toBe(false);
+    expect(harness.controller.finishFrame(false)).toBe(false);
+    expect(completed).toBe(0);
+    expect(harness.getState().position).toBe(0);
+  });
+
+  test("deleting another row leaves the targeted jump running until finalization", () => {
+    const harness = createController({
+      heights: [20, 20, 20, 20, 20],
+      state: { position: 0, offset: 0 },
+      viewportHeight: 20,
+    });
+    harness.controller.jumpTo(3, { duration: 200 }, 0);
+    harness.controller.handleListStateChange(
+      { type: "delete", index: 1, item: {}, animation: undefined },
+      10,
+    );
+    expect(harness.controller.prepare(100)).toBe(true);
+    harness.setHeights([20, 20, 20, 20]);
+    harness.controller.handleListStateChange(
+      { type: "delete-finalize", index: 1, item: {} },
+      100,
+    );
+    expect(harness.controller.prepare(200)).toBe(false);
+    expect(harness.controller.finishFrame(false)).toBe(false);
+    expect(harness.getState().position).toBe(2);
+  });
+
+  test("follow inserts with zero duration still snap to the inserted boundary", () => {
+    const harness = createController({
+      heights: [20, 20],
+      state: { position: 0, offset: 0 },
+      viewportHeight: 20,
+    });
+    harness.controller.commit(harness.getState());
+    harness.recompute(false, true);
+
+    harness.setHeights([20, 20, 20]);
+    harness.controller.handleListStateChange({
+      type: "push",
+      count: 1,
+      animation: { duration: 0, follow: true },
+    });
+
+    expect(harness.getState().position).toBe(2);
+    expect(harness.controller.getAutoFollowCapabilities()).toEqual({
+      top: false,
+      bottom: true,
+    });
+    expect(harness.controller.prepare(0)).toBe(false);
+  });
+
+  test("boundary jumps without a live boundary target do not jump to an exit", () => {
+    const harness = createController({
+      heights: [20, 20, 20],
+      state: { position: 1, offset: 0 },
+      viewportHeight: 20,
+      getBoundaryIndex: () => undefined,
+    });
+    harness.controller.jumpToBoundary("bottom", { duration: 100 }, 0);
+    expect(harness.controller.prepare(50)).toBe(false);
+    expect(harness.controller.finishFrame(false)).toBe(false);
+    expect(harness.getState().position).toBe(1);
   });
 });

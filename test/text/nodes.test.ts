@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { MultilineText, Text } from "@src/nodes";
+import { MultilineText, Text } from "@src/nodes/text";
 import type { InlineSpan } from "@src/types";
 import { ConstraintTestRenderer } from "@test/helpers/renderer-fixtures";
 import {

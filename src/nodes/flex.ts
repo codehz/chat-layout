@@ -473,7 +473,7 @@ export class Flex<C extends CanvasRenderingContext2D> extends Group<C> {
    * @param options Flex container configuration.
    */
   constructor(
-    children: Node<C>[],
+    children: readonly Node<C>[],
     readonly options: FlexContainerOptions = {},
   ) {
     super(children);
@@ -536,4 +536,22 @@ export class Flex<C extends CanvasRenderingContext2D> extends Group<C> {
   hittest(ctx: Context<C>, test: HitTest): boolean {
     return hittestLayoutChildren(this, ctx, test, "contentBox");
   }
+}
+
+export type StackOptions = Omit<FlexContainerOptions, "direction">;
+export function row<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(children: readonly Node<C>[], options?: StackOptions): Node<C> {
+  return new Flex(children, { ...options, direction: "row" });
+}
+
+export function column<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(children: readonly Node<C>[], options?: StackOptions): Node<C> {
+  return new Flex(children, { ...options, direction: "column" });
+}
+export function flexItem<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(child: Node<C>, options: FlexItemOptions): Node<C> {
+  return new FlexItem(child, options);
 }

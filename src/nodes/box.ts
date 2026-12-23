@@ -1,5 +1,5 @@
 import { createRect, findChildAtPoint, getSingleChildLayout } from "../layout";
-import type { Box, Context, HitTest, Node } from "../types";
+import type { Box, Context, DynValue, HitTest, Node } from "../types";
 import { measureNodeMinContent, Wrapper } from "./base";
 import { readLayoutResult, writeLayoutResult } from "./shared";
 
@@ -34,12 +34,8 @@ export class PaddingBox<C extends CanvasRenderingContext2D> extends Wrapper<C> {
    */
   constructor(
     inner: Node<C>,
-    readonly padding: {
-      top?: number;
-      bottom?: number;
-      left?: number;
-      right?: number;
-    } = {},
+    readonly padding: Readonly<Insets> = {},
+    private readonly options?: BoxOptions<C>,
   ) {
     super(inner);
   }
@@ -165,9 +161,27 @@ export class PaddingBox<C extends CanvasRenderingContext2D> extends Wrapper<C> {
   draw(ctx: Context<C>, x: number, y: number): boolean {
     const layoutResult = readLayoutResult(this, ctx);
     if (!layoutResult) {
-      return this.inner.draw(ctx, x + this.#left, y + this.#top);
+      return ctx.drawNode(
+        this.inner,
+        x + this.#left,
+        y + this.#top,
+        ctx.constraints,
+      );
     }
 
+    const fill = this.options?.fill;
+    if (fill !== undefined) {
+      const radius = this.options?.radius ?? 0;
+      const { width, height } = layoutResult.containerBox;
+      ctx.with((g) => {
+        g.fillStyle = ctx.resolveDynValue(fill);
+        g.beginPath();
+        if (Number.isFinite(radius) && radius > 0)
+          g.roundRect(x, y, width, height, radius);
+        else g.rect(x, y, width, height);
+        g.fill();
+      });
+    }
     const childResult = getSingleChildLayout(layoutResult);
     if (!childResult) {
       return false;
@@ -188,18 +202,26 @@ export class PaddingBox<C extends CanvasRenderingContext2D> extends Wrapper<C> {
     }
 
     const hit = findChildAtPoint(layoutResult.children, test.x, test.y, "rect");
-    if (!hit) {
-      return false;
-    }
-
-    return ctx.hittestNode(
-      hit.child.node,
-      {
-        ...test,
-        x: hit.localX,
-        y: hit.localY,
-      },
-      hit.child.constraints,
+    if (
+      hit &&
+      ctx.hittestNode(
+        hit.child.node,
+        {
+          ...test,
+          x: hit.localX,
+          y: hit.localY,
+        },
+        hit.child.constraints,
+      )
+    )
+      return true;
+    const { width, height } = layoutResult.containerBox;
+    return (
+      test.x >= 0 &&
+      test.y >= 0 &&
+      test.x < width &&
+      test.y < height &&
+      this.options?.onHit?.(test) === true
     );
   }
 }
@@ -232,4 +254,34 @@ export class Fixed<C extends CanvasRenderingContext2D> implements Node<C> {
   hittest(_ctx: Context<C>, _test: HitTest): boolean {
     return false;
   }
+}
+
+export type Insets = {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+};
+export type BoxOptions<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+> = {
+  padding?: number | Readonly<Insets>;
+  fill?: DynValue<C, string>;
+  radius?: number;
+  onHit?: (test: HitTest) => boolean;
+};
+export function box<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(child: Node<C>, options?: BoxOptions<C>): Node<C> {
+  const p = options?.padding;
+  return new PaddingBox(
+    child,
+    typeof p === "number" ? { top: p, bottom: p, left: p, right: p } : p,
+    options,
+  );
+}
+export function fixed<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(width: number, height: number): Node<C> {
+  return new Fixed<C>(width, height);
 }

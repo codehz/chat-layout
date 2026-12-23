@@ -161,6 +161,7 @@ describe("transition controller facade", () => {
     controller.handleListStateChange(
       {
         type: "delete",
+        index: 0,
         item: items[0]!,
         animation: { duration: 100 },
       },
@@ -198,6 +199,7 @@ describe("transition controller facade", () => {
     activeController.handleListStateChange(
       {
         type: "delete",
+        index: 0,
         item: activeItems[0]!,
         animation: { duration: 100 },
       },
@@ -230,6 +232,7 @@ describe("transition controller facade", () => {
     completedController.handleListStateChange(
       {
         type: "delete",
+        index: 0,
         item: completedItems[0]!,
         animation: { duration: 100 },
       },
@@ -270,6 +273,7 @@ describe("transition controller facade", () => {
     controller.handleListStateChange(
       {
         type: "delete",
+        index: 0,
         item: ghost,
         animation: { duration: 100 },
       },
@@ -328,6 +332,7 @@ describe("transition controller facade", () => {
     controller.handleListStateChange(
       {
         type: "delete",
+        index: 1,
         item: ghost,
         animation: { duration: 100 },
       },
@@ -349,6 +354,140 @@ describe("transition controller facade", () => {
 
     expect(controller.pruneInvisibleAt(150, ctx, lifecycle)).toBe(true);
     expect(lifecycle.snapped).toEqual([{ id: "boundary", boundary: "bottom" }]);
+  });
+
+  test("cancelExit removes an active exit transition through onDeleteComplete", () => {
+    const controller = new TransitionController<C, Item>();
+    const item = { id: "exit", height: 20 };
+    const items = [item];
+    const window = windowState([{ index: 0, offset: 0, height: 20 }]);
+    const ctx = createAdapter(items, () => window, window);
+    const lifecycle = createLifecycle(items);
+    const ended: string[] = [];
+    lifecycle.beginAutoFollowBoundaryObservation = () => {};
+    lifecycle.endAutoFollowBoundaryObservation = (boundary) => {
+      ended.push(boundary);
+    };
+
+    controller.captureVisibilitySnapshot(
+      window,
+      [0],
+      items,
+      viewport,
+      { position: 0, offset: 0 },
+      readVisibleRange,
+      readVisibleRange,
+    );
+    controller.handleListStateChange(
+      { type: "delete", index: 0, item, animation: { duration: 100 } },
+      ctx,
+      lifecycle,
+      0,
+    );
+    expect(controller.prepare(50, lifecycle)).toBe(true);
+    expect(lifecycle.deleted).toEqual([]);
+
+    controller.cancelExit(item, lifecycle);
+    expect(lifecycle.deleted).toEqual(["exit"]);
+    expect(ended).toEqual(["bottom"]);
+    expect(controller.prepare(50, lifecycle)).toBe(false);
+  });
+
+  test("settles concurrent completed deletes with their original indices", () => {
+    const controller = new TransitionController<C, Item>();
+    const a = { id: "a", height: 20 };
+    const b = { id: "b", height: 20 };
+    const c = { id: "c", height: 20 };
+    const items = [a, b, c];
+    const window = windowState([
+      { index: 0, offset: 0, height: 20 },
+      { index: 1, offset: 20, height: 20 },
+      { index: 2, offset: 40, height: 20 },
+    ]);
+    const ctx = createAdapter(items, () => window, window);
+    const lifecycle = createLifecycle(items);
+    const restored: number[] = [];
+    lifecycle.captureVisualAnchor = () => 1.5;
+    lifecycle.restoreVisualAnchor = (anchor) => {
+      restored.push(anchor);
+    };
+    lifecycle.onDeleteComplete = (item) => {
+      lifecycle.deleted.push(item.id);
+      items.splice(items.indexOf(item), 1);
+    };
+
+    controller.captureVisibilitySnapshot(
+      window,
+      [0, 1, 2],
+      items,
+      viewport,
+      { position: 0, offset: 0 },
+      readVisibleRange,
+      readVisibleRange,
+    );
+    controller.handleListStateChange(
+      { type: "delete", index: 0, item: a, animation: { duration: 100 } },
+      ctx,
+      lifecycle,
+      0,
+    );
+    controller.handleListStateChange(
+      { type: "delete", index: 1, item: b, animation: { duration: 100 } },
+      ctx,
+      lifecycle,
+      0,
+    );
+
+    expect(controller.prepare(150, lifecycle)).toBe(false);
+    expect(lifecycle.deleted).toEqual(["a", "b"]);
+    expect(restored).toEqual([0]);
+  });
+
+  test("zero-duration boundary inserts plan no transition and build no rows", () => {
+    const controller = new TransitionController<C, Item>();
+    const items = [
+      { id: "head", height: 20 },
+      { id: "tail", height: 20 },
+    ];
+    const window = windowState([
+      { index: 0, offset: 0, height: 20 },
+      { index: 1, offset: 20, height: 20 },
+    ]);
+    let renderCalls = 0;
+    const base = createAdapter(items, () => window, window);
+    const ctx: TransitionPlanningAdapter<C, Item> = {
+      ...base,
+      renderItem: (item) => {
+        renderCalls += 1;
+        return createNode(item);
+      },
+    };
+    const lifecycle = createLifecycle(items);
+
+    controller.captureVisibilitySnapshot(
+      window,
+      [0, 1],
+      items,
+      viewport,
+      { position: 0, offset: 0 },
+      readVisibleRange,
+      readVisibleRange,
+    );
+    for (const animation of [
+      undefined,
+      { duration: 0 },
+      { duration: 0, follow: true },
+      { duration: -10 },
+    ]) {
+      controller.handleListStateChange(
+        { type: "unshift", count: 1, animation },
+        ctx,
+        lifecycle,
+        0,
+      );
+    }
+    expect(renderCalls).toBe(0);
+    expect(controller.prepare(1, lifecycle)).toBe(false);
   });
 
   test("pruneInvisible does not snap when the resolved previous state still shows the removed item", () => {
@@ -380,6 +519,7 @@ describe("transition controller facade", () => {
     controller.handleListStateChange(
       {
         type: "delete",
+        index: 0,
         item: ghost,
         animation: { duration: 100 },
       },

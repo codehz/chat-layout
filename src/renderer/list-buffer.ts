@@ -1,13 +1,16 @@
-import { isObjectIdentityCandidate } from "./list-state-normalize";
+import type { ListKey } from "./list-state";
 
-// Absolute positions keep both the pages and the identity index stable on prepend.
-export class ListBuffer<T extends {}> {
+// Absolute positions keep both the pages and the key index stable on prepend.
+export class ListBuffer<T extends {}, K extends ListKey> {
   readonly #pages = new Map<number, T[]>();
-  readonly #positions = new Map<object, number>();
+  readonly #positions = new Map<K, number>();
   #head = 0;
   #length = 0;
 
-  constructor(items: readonly T[]) {
+  constructor(
+    private readonly key: (item: T) => K,
+    items: readonly T[] = [],
+  ) {
     this.insert("push", items);
   }
 
@@ -21,15 +24,18 @@ export class ListBuffer<T extends {}> {
     return this.#read(this.#head + index);
   }
 
-  indexOf(item: T): number {
-    if (isObjectIdentityCandidate(item)) {
-      const pos = this.#positions.get(item);
-      return pos === undefined ? -1 : pos - this.#head;
-    }
-    for (let i = 0; i < this.#length; i++) {
-      if (this.#read(this.#head + i) === item) return i;
-    }
-    return -1;
+  keyOf(item: T): K {
+    if (item == null)
+      throw new TypeError("List item cannot be null or undefined.");
+    const key = this.key(item);
+    if (typeof key !== "string" && !Number.isFinite(key))
+      throw new TypeError("List key must be a string or finite number.");
+    return key;
+  }
+
+  indexOfKey(key: K): number {
+    const pos = this.#positions.get(key);
+    return pos === undefined ? -1 : pos - this.#head;
   }
 
   *[Symbol.iterator](): IterableIterator<T> {
@@ -40,26 +46,35 @@ export class ListBuffer<T extends {}> {
     const count = items.length;
     const start =
       side === "push" ? this.#head + this.#length : this.#head - count;
-    // Reserve identities before touching live pages. Roll back only this batch.
-    for (let i = 0; i < count; i++) {
-      const item = items[i]!;
-      if (!isObjectIdentityCandidate(item)) continue;
-      if (this.#positions.has(item)) {
-        for (let j = 0; j < i; j++) {
-          const previous = items[j]!;
-          if (isObjectIdentityCandidate(previous))
-            this.#positions.delete(previous);
-        }
-        throw new Error("ListState items must use unique object references.");
+    // Unpublished slots double as the rollback log.
+    let written = 0;
+    try {
+      for (; written < count; written++) {
+        const item = items[written]!;
+        const key = this.keyOf(item);
+        if (this.#positions.has(key)) throw new Error("Duplicate list key.");
+        const pos = start + written;
+        const pageId = Math.floor(pos / 256);
+        let page = this.#pages.get(pageId);
+        if (!page) this.#pages.set(pageId, (page = []));
+        page[pos & 255] = item;
+        this.#positions.set(key, pos);
       }
-      this.#positions.set(item, start + i);
-    }
-    for (let i = 0; i < count; i++) {
-      const pos = start + i;
-      const key = Math.floor(pos / 256);
-      let page = this.#pages.get(key);
-      if (!page) this.#pages.set(key, (page = []));
-      page[pos & 255] = items[i]!;
+    } catch (error) {
+      while (written) {
+        const pos = start + --written;
+        this.#forget(pos);
+        const id = Math.floor(pos / 256);
+        delete this.#pages.get(id)![pos & 255];
+        if (
+          !this.#length ||
+          id < Math.floor(this.#head / 256) ||
+          id > Math.floor((this.#head + this.#length - 1) / 256)
+        ) {
+          if (!written || !(pos & 255)) this.#pages.delete(id);
+        }
+      }
+      throw error;
     }
     if (side === "unshift") this.#head = start;
     this.#length += count;
@@ -67,12 +82,17 @@ export class ListBuffer<T extends {}> {
 
   set(index: number, item: T): void {
     const pos = this.#head + index;
-    this.#forget(pos);
-    this.#write(pos, item);
+    const prev = this.at(index);
+    if (prev === undefined) throw new Error("List item is not present.");
+    if (this.keyOf(item) !== this.key(prev))
+      throw new Error("Cannot change list key.");
+    this.#pages.get(Math.floor(pos / 256))![pos & 255] = item;
   }
 
   remove(index: number): void {
     const pos = this.#head + index;
+    if (this.at(index) === undefined)
+      throw new Error("List item is not present.");
     const last = this.#head + this.#length - 1;
     this.#forget(pos);
     const prefix = index < last - pos;
@@ -97,11 +117,11 @@ export class ListBuffer<T extends {}> {
 
   #forget(pos: number): void {
     const item = this.#read(pos);
-    if (isObjectIdentityCandidate(item)) this.#positions.delete(item);
+    this.#positions.delete(this.key(item));
   }
 
   #write(pos: number, item: T): void {
     this.#pages.get(Math.floor(pos / 256))![pos & 255] = item;
-    if (isObjectIdentityCandidate(item)) this.#positions.set(item, pos);
+    this.#positions.set(this.key(item), pos);
   }
 }

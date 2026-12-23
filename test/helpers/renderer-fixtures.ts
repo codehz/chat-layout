@@ -1,8 +1,8 @@
 import { expect } from "bun:test";
 
-import { Text } from "@src/nodes";
-import type { ListAnchorMode } from "@src/renderer";
-import { BaseRenderer, ListState } from "@src/renderer";
+import { Text } from "@src/nodes/text";
+import { BaseRenderer } from "@src/renderer/base";
+import type { ListAnchorMode } from "@src/renderer/virtualized/solver";
 import type {
   Box,
   Context,
@@ -106,7 +106,7 @@ function clampIndex(index: number, length: number): number {
 }
 
 export function readAnchor(
-  list: ListState<number>,
+  list: { position?: number; offset: number },
   heights: number[],
   anchorMode: ListAnchorMode,
 ): number {

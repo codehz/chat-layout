@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
 
-import {
-  DebugRenderer,
-  initRenderFeedback,
-  ListRenderer,
-  ListState,
-} from "@src";
+import { createList, createSurface } from "@src";
 import {
   createTextGraphics,
   ensureMockOffscreenCanvas,
@@ -33,7 +28,7 @@ function graphics(width: number, height: number) {
 
 test("a recalled rich reply restores the quote and formatted body", () => {
   const { ctx, text } = graphics(480, 300);
-  const renderer = new DebugRenderer(ctx, {});
+  const surface = createSurface(ctx);
   const item: Message = {
     id: 1,
     mine: true,
@@ -41,58 +36,58 @@ test("a recalled rich reply restores the quote and formatted body", () => {
     quote: "previous",
   };
   const recalled = toggleRecall(item);
-  renderer.draw(messageRow(recalled));
+  surface.render(messageRow(recalled));
   expect(text.join("")).toContain("撤回");
   expect(text.join("")).not.toContain("previous");
   text.length = 0;
-  renderer.draw(messageRow(toggleRecall(recalled)));
+  surface.render(messageRow(toggleRecall(recalled)));
   expect(text.join("")).toContain("previous");
   expect(text.join("")).toContain("helloworld");
 });
 
 test("narrowing the viewport reflows a cached long token without losing the bottom hit target", () => {
   const { ctx } = graphics(600, 260);
-  const list = new ListState(samples(8));
   const last: Message = { id: 9, mine: true, content: "a".repeat(140) };
-  list.push(last);
   const hits: number[] = [];
-  const renderer = new ListRenderer(ctx, {
-    list,
+  const list = createList(ctx, {
+    items: samples(8),
+    key: (item) => item.id,
     anchorMode: "bottom",
     renderItem: (item: Message) =>
       messageRow(item, { onHit: () => hits.push(item.id) }),
   });
-  const feedback = initRenderFeedback();
-  renderer.render(feedback);
-  const wideMin = feedback.min;
+  list.append([last]);
+  const wide = { ...list.render() };
   Object.assign(ctx.canvas, { clientWidth: 220 });
-  renderer.render(feedback);
-  expect(feedback.min).toBeGreaterThan(wideMin);
-  expect(feedback.maxIdx).toBe(8);
-  expect(renderer.hittest({ type: "click", x: 110, y: 228 })).toBe(true);
+  const frame = list.render();
+  expect(frame.start).toBeGreaterThan(wide.start!);
+  expect(frame.last).toBe(8);
+  expect(list.hitTest({ type: "click", x: 110, y: 228 })).toBe(true);
   expect(hits).toEqual([9]);
-  list.reset();
-  renderer.render(feedback);
-  expect(feedback.maxIdx).toBeNaN();
-  expect(renderer.hittest({ type: "click", x: 110, y: 228 })).toBe(false);
+  list.replace([]);
+  const empty = list.render();
+  expect(empty.first).toBeUndefined();
+  expect(empty.last).toBeUndefined();
+  expect(empty.start).toBeUndefined();
+  expect(empty.end).toBeUndefined();
+  expect(list.hitTest({ type: "click", x: 110, y: 228 })).toBe(false);
 });
 
 test("a large history jumps to a middle row without constructing every bubble", () => {
   const { ctx } = graphics(360, 400);
-  const list = new ListState(samples(10000));
   const built = new Set<Message>();
-  const renderer = new ListRenderer(ctx, {
-    list,
+  const list = createList(ctx, {
+    items: samples(10000),
+    key: (item) => item.id,
     renderItem: (item: Message) => {
       built.add(item);
       return messageRow(item);
     },
   });
-  const feedback = initRenderFeedback();
-  renderer.render(feedback);
-  list.scrollTo(5000, { animated: false, block: "center" });
-  renderer.render(feedback);
-  expect(feedback.minIdx).toBeLessThanOrEqual(5000);
-  expect(feedback.maxIdx).toBeGreaterThanOrEqual(5000);
+  list.render();
+  list.scrollTo({ index: 5000, block: "center" }, { duration: 0 });
+  const frame = list.render();
+  expect(frame.first).toBeLessThanOrEqual(5000);
+  expect(frame.last).toBeGreaterThanOrEqual(5000);
   expect(built.size).toBeLessThan(100);
 });

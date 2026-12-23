@@ -135,7 +135,7 @@ export class ShrinkWrap<C extends CanvasRenderingContext2D> extends Wrapper<C> {
   draw(ctx: Context<C>, x: number, y: number): boolean {
     const layoutResult = readLayoutResult(this, ctx);
     if (!layoutResult) {
-      return this.inner.draw(ctx, x, y);
+      return ctx.drawNode(this.inner, x, y, ctx.constraints);
     }
 
     const childResult = getSingleChildLayout(layoutResult);
@@ -193,4 +193,10 @@ export class ShrinkWrap<C extends CanvasRenderingContext2D> extends Wrapper<C> {
       constraints: ctx.constraints,
     });
   }
+}
+
+export function shrinkWrap<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(child: Node<C>, options?: ShrinkWrapOptions): Node<C> {
+  return new ShrinkWrap(child, options);
 }

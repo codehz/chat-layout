@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { createList, type ListView } from "@src";
 import { ListState } from "@src/renderer/list-state";
 import { VirtualizedRenderer } from "@src/renderer/virtualized/base";
 import {
@@ -15,7 +16,7 @@ import { createHitNode } from "@test/helpers/renderer-fixtures";
 
 type C = CanvasRenderingContext2D;
 
-class PipelineProbeRenderer extends VirtualizedRenderer<C, number> {
+class PipelineProbeRenderer extends VirtualizedRenderer<C, number, number> {
   readonly calls = {
     resolve: 0,
     capture: 0,
@@ -43,7 +44,7 @@ class PipelineProbeRenderer extends VirtualizedRenderer<C, number> {
     void now;
     this.calls.resolve += 1;
     const normalizedState = this._normalizeListState(state);
-    const drawList = Array.from(this.list, (item, idx) => {
+    const drawList = Array.from(this.list.live, (item, idx) => {
       const resolved = this._resolveItem(item, idx, now);
       return {
         index: idx,
@@ -54,7 +55,7 @@ class PipelineProbeRenderer extends VirtualizedRenderer<C, number> {
     });
     return {
       normalizedState,
-      resolutionPath: Array.from(this.list, (_, idx) => idx),
+      resolutionPath: Array.from(this.list.live, (_, idx) => idx),
       window: {
         drawList,
         shift: 0,
@@ -106,7 +107,7 @@ class PipelineProbeRenderer extends VirtualizedRenderer<C, number> {
 
 function createRenderer(): PipelineProbeRenderer {
   const hits: Array<{ x: number; y: number }> = [];
-  const list = new ListState<number>([0, 1]);
+  const list = new ListState((item: number) => item, [0, 1]);
   return new PipelineProbeRenderer(createGraphics(100), {
     list,
     renderItem: () => createHitNode(20, hits),
@@ -133,12 +134,13 @@ describe("frame pipeline", () => {
   });
 
   test("reentrant rendering inside draw throws and the next frame renders normally", () => {
-    let renderer!: PipelineProbeRenderer;
+    let renderer!: ListView<number, number>;
     let reentryError: unknown;
     let drawCalls = 0;
     let hitCalls = 0;
-    renderer = new PipelineProbeRenderer(createGraphics(100), {
-      list: new ListState<number>([0]),
+    renderer = createList(createGraphics(100), {
+      items: [0],
+      key: (item) => item,
       renderItem: () => ({
         measure() {
           return { width: 320, height: 20 };
@@ -164,13 +166,13 @@ describe("frame pipeline", () => {
     renderer.render();
     expect(reentryError).toBeInstanceOf(Error);
     expect((reentryError as Error).message).toBe(
-      "ListState is already being rendered.",
+      "List frame is already active.",
     );
     expect(drawCalls).toBe(1);
 
     renderer.render();
     expect(drawCalls).toBe(2);
-    expect(renderer.hittest({ x: 10, y: 10, type: "click" })).toBe(true);
+    expect(renderer.hitTest({ x: 10, y: 10, type: "click" })).toBe(true);
     expect(hitCalls).toBe(1);
   });
 });

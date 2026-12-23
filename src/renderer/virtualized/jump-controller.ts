@@ -1,10 +1,10 @@
-import type { ListStateChange } from "../list-state";
+import type { ListStateChange, ScrollOptions } from "../list-state";
+import { normalizeDuration } from "../list-state-normalize";
 import type { JumpBlock } from "./anchor-model";
 import { AutoFollowState } from "./auto-follow-state";
 import type { NormalizedListState } from "./solver";
 import {
   buildJumpPath,
-  clamp,
   getAnchorAtDistance,
   getNow,
   getProgress,
@@ -17,12 +17,9 @@ import type {
   ListScrollStateSnapshot,
 } from "./virtualized-types";
 
-type JumpOptions = {
-  animated?: boolean;
-  block?: JumpBlock;
-  duration?: number;
-  onComplete?: () => void;
-};
+type JumpOptions = ScrollOptions & { block?: JumpBlock };
+
+const MAX_JUMP_DURATION = 420;
 
 function sampleAnchor(animation: JumpAnimation, now: number): number {
   const progress = getProgress(animation.startTime, animation.duration, now);
@@ -35,9 +32,6 @@ function sampleAnchor(animation: JumpAnimation, now: number): number {
 }
 
 export interface JumpControllerOptions<T extends {}> {
-  minJumpDuration: number;
-  maxJumpDuration: number;
-  jumpDurationPerPixel: number;
   getItemCount: () => number;
   readListState: () => ListScrollStateSnapshot;
   readExternalScrollVersion: () => number;
@@ -48,6 +42,7 @@ export interface JumpControllerOptions<T extends {}> {
   getTargetAnchor: (index: number, block: JumpBlock) => number;
   clampItemIndex: (index: number) => number;
   getItemHeight: (index: number) => number;
+  getBoundaryIndex: (edge: AutoFollowBoundary) => number | undefined;
 }
 
 export class JumpController<T extends {}> {
@@ -144,7 +139,7 @@ export class JumpController<T extends {}> {
 
   jumpToBoundary(
     boundary: AutoFollowBoundary,
-    options: JumpOptions = {},
+    options: ScrollOptions = {},
     now = getNow(),
   ): void {
     this.#follow.reconcileAfterSettle = false;
@@ -154,8 +149,13 @@ export class JumpController<T extends {}> {
       this.#cancelJumpAnimation();
       return;
     }
+    const targetIndex = this.#options.getBoundaryIndex(boundary);
+    if (targetIndex == null) {
+      this.#cancelJumpAnimation();
+      return;
+    }
     this.#startJumpToIndex(
-      boundary === "bottom" ? this.#options.getItemCount() - 1 : 0,
+      targetIndex,
       {
         ...options,
         block: boundary === "bottom" ? "end" : "start",
@@ -204,6 +204,15 @@ export class JumpController<T extends {}> {
         this.#follow.resetObservations();
         this.#syncScrollMutationVersion();
         return change;
+      case "delete": {
+        const animation = this.#jumpAnimation;
+        if (animation && change.index === animation.targetIndex) {
+          this.#cancelJumpAnimation();
+          this.#pendingPostJumpBoundary = undefined;
+          this.#follow.requestRecompute();
+        }
+        return change;
+      }
       case "delete-finalize": {
         const animation = this.#jumpAnimation;
         if (!animation || this.#handlePendingExternalScrollMutation())
@@ -258,13 +267,17 @@ export class JumpController<T extends {}> {
       // The old target is no longer the boundary, even for a non-follow insert.
       this.#pendingPostJumpBoundary = undefined;
     }
-    if (!change.animation?.autoFollow || !this.#follow.followInsert(boundary)) {
+    if (!change.animation?.follow || !this.#follow.followInsert(boundary)) {
       return change;
     }
     this.#pendingPostJumpBoundary = undefined;
     this.#materializeAnimatedAnchor(now);
+    const targetIndex = this.#options.getBoundaryIndex(boundary);
+    if (targetIndex == null) {
+      return change;
+    }
     this.#startJumpToIndex(
-      boundary === "bottom" ? this.#options.getItemCount() - 1 : 0,
+      targetIndex,
       {
         block: boundary === "bottom" ? "end" : "start",
         duration: change.animation.duration,
@@ -302,7 +315,11 @@ export class JumpController<T extends {}> {
       if (settleBoundary != null) this.#follow.arm(settleBoundary);
       options.onComplete?.();
     };
-    if (options.animated === false) return finishImmediately();
+    const duration = Math.min(
+      normalizeDuration(options.duration),
+      MAX_JUMP_DURATION,
+    );
+    if (duration <= 0) return finishImmediately();
     const startAnchor = this.#options.readAnchor(currentState);
     if (!Number.isFinite(startAnchor)) return finishImmediately();
 
@@ -312,15 +329,8 @@ export class JumpController<T extends {}> {
       startAnchor,
       targetAnchor,
     );
-    const duration = clamp(
-      options.duration ??
-        this.#options.minJumpDuration +
-          path.totalDistance * this.#options.jumpDurationPerPixel,
-      0,
-      this.#options.maxJumpDuration,
-    );
 
-    if (duration <= 0 || path.totalDistance <= Number.EPSILON) {
+    if (path.totalDistance <= Number.EPSILON) {
       return finishImmediately();
     }
 
@@ -344,14 +354,15 @@ export class JumpController<T extends {}> {
     index: number,
     block: JumpBlock,
   ): AutoFollowBoundary | undefined {
-    const itemCount = this.#options.getItemCount();
-    if (itemCount <= 0) {
+    if (this.#options.getItemCount() <= 0) {
       return undefined;
     }
-    if (index === 0 && block === "start") {
+    const topIndex = this.#options.getBoundaryIndex("top");
+    if (topIndex != null && index === topIndex && block === "start") {
       return "top";
     }
-    if (index === itemCount - 1 && block === "end") {
+    const bottomIndex = this.#options.getBoundaryIndex("bottom");
+    if (bottomIndex != null && index === bottomIndex && block === "end") {
       return "bottom";
     }
     return undefined;
@@ -371,13 +382,14 @@ export class JumpController<T extends {}> {
     if (this.#options.getItemCount() <= 0) {
       return;
     }
-    this.#startJumpToIndex(
-      boundary === "bottom" ? this.#options.getItemCount() - 1 : 0,
-      {
-        block: boundary === "bottom" ? "end" : "start",
-        duration: JumpController.TRANSITION_SETTLE_SNAP_DURATION,
-      },
-    );
+    const targetIndex = this.#options.getBoundaryIndex(boundary);
+    if (targetIndex == null) {
+      return;
+    }
+    this.#startJumpToIndex(targetIndex, {
+      block: boundary === "bottom" ? "end" : "start",
+      duration: JumpController.TRANSITION_SETTLE_SNAP_DURATION,
+    });
   }
 
   #syncScrollMutationVersion(): void {

@@ -1,16 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { memoRenderItem, memoRenderItemBy } from "@src/renderer";
-import type { Node } from "@src/types";
+import { memoRenderItemBy } from "@src/renderer/memo";
 import { createNode } from "@test/helpers/renderer-fixtures";
 
 type C = CanvasRenderingContext2D;
-
-// @ts-expect-error memoRenderItem now requires object items; use memoRenderItemBy for primitive keys.
-const _primitiveMemoContract = memoRenderItem<C, number>((item) =>
-  createNode(item),
-);
-void _primitiveMemoContract;
 
 describe("memoized render items", () => {
   test("an undefined key is evicted at capacity like any other key", () => {
@@ -32,6 +25,7 @@ describe("memoized render items", () => {
         renders += 1;
         return createNode(item);
       },
+      { maxEntries: 2 },
     );
 
     const first = renderItem(1);
@@ -42,7 +36,7 @@ describe("memoized render items", () => {
     expect(third).not.toBe(first);
     expect(renders).toBe(2);
 
-    expect(renderItem.resetKey(1)).toBe(true);
+    expect(renderItem.reset(1)).toBe(true);
     const fourth = renderItem(1);
     expect(fourth).not.toBe(first);
     expect(renders).toBe(3);
@@ -117,7 +111,8 @@ describe("memoized render items", () => {
   });
 
   test("bounded identity memo evicts live items and respects reset", () => {
-    const render = memoRenderItem<C, { value: number }>(
+    const render = memoRenderItemBy<C, { value: number }, { value: number }>(
+      (item) => item,
       (item) => createNode(item.value),
       { maxEntries: 2 },
     );
@@ -130,16 +125,5 @@ describe("memoized render items", () => {
     expect(render(b)).not.toBe(second);
     expect(render.reset(b)).toBe(true);
     expect(render.reset(b)).toBe(false);
-  });
-
-  test("memoRenderItem throws a clear runtime error for primitive items", () => {
-    const renderItem = memoRenderItem<C, { value: number }>((item) =>
-      createNode(item.value),
-    );
-    const unsafe = renderItem as unknown as (item: number) => Node<C>;
-
-    expect(() => unsafe(1)).toThrow(
-      "memoRenderItem() only supports object items. Use memoRenderItemBy() for primitive keys.",
-    );
   });
 });

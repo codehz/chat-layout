@@ -28,10 +28,7 @@ export class Place<C extends CanvasRenderingContext2D> extends Wrapper<C> {
    */
   constructor(
     inner: Node<C>,
-    readonly options: {
-      align?: TextAlign;
-      expand?: boolean;
-    } = {},
+    readonly options: PlaceOptions = {},
   ) {
     super(inner);
   }
@@ -89,7 +86,7 @@ export class Place<C extends CanvasRenderingContext2D> extends Wrapper<C> {
   draw(ctx: Context<C>, x: number, y: number): boolean {
     const layoutResult = readLayoutResult(this, ctx);
     if (!layoutResult) {
-      return this.inner.draw(ctx, x, y);
+      return ctx.drawNode(this.inner, x, y, ctx.constraints);
     }
 
     const childResult = getSingleChildLayout(layoutResult);
@@ -125,4 +122,12 @@ export class Place<C extends CanvasRenderingContext2D> extends Wrapper<C> {
       hit.child.constraints,
     );
   }
+}
+
+export type PlaceOptions = { align?: TextAlign; expand?: boolean };
+
+export function place<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(child: Node<C>, options?: PlaceOptions): Node<C> {
+  return new Place(child, options);
 }

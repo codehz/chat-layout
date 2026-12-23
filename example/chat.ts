@@ -1,9 +1,8 @@
 import {
-  DebugRenderer,
+  createList,
+  createSurface,
   type HitTest,
-  initRenderFeedback,
-  ListRenderer,
-  ListState,
+  type ListFrame,
   type TextJustifyMode,
   type TextOverflowWrapMode,
 } from "..";
@@ -16,14 +15,8 @@ const select = (id: string) => el<HTMLSelectElement>(id).value;
 const canvas = el<HTMLCanvasElement>("chat");
 const ctx = canvas.getContext("2d")!;
 const preview = el<HTMLCanvasElement>("node");
-const debug = new DebugRenderer(preview.getContext("2d")!, {});
-const feedback = initRenderFeedback();
+const surface = createSurface(preview.getContext("2d")!);
 const index = input("index");
-let pending = new WeakSet<Message>();
-const pendingUpdates = new Set<Message>();
-let pendingSelection: Message | undefined;
-let list = new ListState<Message>();
-let renderer: ListRenderer<CanvasRenderingContext2D, Message>;
 let hovered: number | undefined;
 let nextId = 1;
 let scheduled = false;
@@ -51,26 +44,27 @@ function padding() {
   const top = input("padding").valueAsNumber;
   return { top, bottom: top };
 }
-function buildRenderer() {
+function makeRenderItem() {
   const options = typography();
-  renderer = new ListRenderer(ctx, {
-    list,
-    padding: padding(),
-    anchorMode: select("anchor") as "top" | "bottom",
-    underflowAlign: select("underflow") as "top" | "bottom",
-    renderItem: (item: Message) =>
-      messageRow(item, {
-        ...options,
-        hovered: () => hovered === item.id,
-        onHit: ({ type }) => {
-          hovered = item.id;
-          if (type !== "hover") mutate(item, type === "auxclick");
-        },
-      }),
-  });
-  hovered = undefined;
-  requestDraw();
+  return (item: Message) =>
+    messageRow(item, {
+      ...options,
+      hovered: () => hovered === item.id,
+      onHit: ({ type }) => {
+        hovered = item.id;
+        if (type !== "hover") mutate(item, type === "auxclick");
+      },
+    });
 }
+const list = createList(ctx, {
+  items: [] as Message[],
+  key: (item) => item.id,
+  renderItem: makeRenderItem(),
+  anchorMode: select("anchor") as "top" | "bottom",
+  underflowAlign: select("underflow") as "top" | "bottom",
+  padding: padding(),
+  requestRender: requestDraw,
+});
 function fit(surface: HTMLCanvasElement) {
   const { clientWidth: w, clientHeight: h } = surface;
   const width = Math.round(w * devicePixelRatio),
@@ -81,14 +75,14 @@ function fit(surface: HTMLCanvasElement) {
   surface.height = height;
   surface.getContext("2d")!.setTransform(width / w, 0, 0, height / h, 0, 0);
 }
-function inspect(item?: Message) {
-  el("feedback").textContent = Object.entries(feedback)
+function inspect(frame: ListFrame, item?: Message) {
+  el("feedback").textContent = Object.entries(frame)
     .map(([key, value]) => {
       const text =
-        typeof value === "boolean"
-          ? String(value)
-          : Number.isNaN(value)
-            ? "—"
+        value === undefined
+          ? "—"
+          : typeof value === "boolean"
+            ? String(value)
             : String(+value.toFixed(3));
       return `${key.padEnd(21)}${text}`;
     })
@@ -99,26 +93,21 @@ function inspect(item?: Message) {
     return;
   }
   const node = messageRow(item, typography());
-  const { width, height } = debug.measureNode(node);
+  fit(preview);
+  const { width, height } = surface.measure(node);
   preview.style.height = `${Math.min(2048, Math.ceil(height))}px`;
   fit(preview);
-  debug.draw(node);
+  surface.render(node);
   el("measurement").textContent = `#${item.id} · ${width} × ${height} px`;
 }
 function draw() {
   scheduled = false;
   fit(canvas);
-  if (renderer.render(feedback)) requestDraw();
-  pendingUpdates.clear();
-  const selected = pendingSelection;
-  pendingSelection = undefined;
-  if (selected) {
-    const i = list.indexOf(selected);
-    if (i >= 0) index.value = String(i);
-  }
+  const frame = list.render();
+  if (frame.needsRender) requestDraw();
   const { clientWidth: w, clientHeight: h } = canvas;
   if (input("overlay").checked) {
-    const { top = 0, bottom = 0 } = renderer.padding;
+    const { top = 0, bottom = 0 } = padding();
     ctx.fillStyle = "#7358db24";
     ctx.fillRect(0, 0, w, top);
     ctx.fillRect(0, h - bottom, w, bottom);
@@ -129,40 +118,37 @@ function draw() {
   el("target").textContent = item ? `#${item.id}` : "无有效目标";
   el("recall").textContent = item?.recalled ? "恢复" : "撤回";
   for (const id of ["recall", "remove", "jump"])
-    el<HTMLButtonElement>(id).disabled = !item || pending.has(item);
+    el<HTMLButtonElement>(id).disabled = !item;
   el("viewport").textContent = `${w} × ${h}`;
   el("empty").hidden = count > 0;
   el("total").textContent = String(count);
-  el("range").textContent = count
-    ? `${feedback.minIdx}–${feedback.maxIdx}`
-    : "—";
-  el("offset").textContent = `${list.offset.toFixed(1)}px`;
+  el("range").textContent =
+    frame.first !== undefined && frame.last !== undefined
+      ? `${frame.first}–${frame.last}`
+      : "—";
+  el("offset").textContent = `${frame.offset.toFixed(1)}px`;
   el("edges").textContent =
-    [
-      feedback.canAutoFollowTop && "顶部",
-      feedback.canAutoFollowBottom && "底部",
-    ]
+    [frame.canFollowTop && "顶部", frame.canFollowBottom && "底部"]
       .filter(Boolean)
       .join(" / ") || "—";
-  if (!el("debug").hidden) inspect(item);
+  if (!el("debug").hidden) inspect(frame, item);
 }
 
 const animated = () => input("animate").checked;
 function mutate(item: Message, remove: boolean) {
-  pendingSelection = undefined;
-  const i = list.indexOf(item);
-  if (i < 0 || pending.has(item) || pendingUpdates.has(item)) return;
-  index.value = String(remove ? Math.max(0, Math.min(i, list.length - 2)) : i);
-  const animation = { duration: animated() ? 280 : 0 };
+  const current = list.get(item.id);
+  if (!current) return;
+  const i = list.indexOfKey(item.id);
+  const duration = animated() ? 280 : 0;
   if (remove) {
-    pending.add(item);
-    list.delete(item, animation);
+    if (!list.remove(item.id, { duration })) return;
+    index.value = String(Math.max(0, Math.min(i, list.length - 1)));
   } else {
-    pendingUpdates.add(item);
-    list.update(item, toggleRecall(item), animation);
+    if (!list.update(item.id, toggleRecall(current), { duration })) return;
+    index.value = String(i);
   }
   report(
-    `${remove ? "删除" : item.recalled ? "恢复" : "撤回"}消息 #${item.id}`,
+    `${remove ? "删除" : current.recalled ? "恢复" : "撤回"}消息 #${item.id}`,
   );
 }
 function insert(count: number, before = false, content?: string) {
@@ -172,11 +158,11 @@ function insert(count: number, before = false, content?: string) {
   nextId += count;
   const options = {
     duration: animated() ? 220 : 0,
-    autoFollow: input("follow").checked,
+    follow: input("follow").checked,
   };
-  pendingSelection = before ? items[0] : items[items.length - 1];
-  if (before) list.unshiftAll(items, options);
-  else list.pushAll(items, options);
+  if (before) list.prepend(items, options);
+  else list.append(items, options);
+  index.value = String(before ? 0 : Math.max(0, list.length - 1));
   report(`${before ? "前插" : "追加"} ${count} 条消息`);
 }
 let timer: number | undefined;
@@ -188,13 +174,10 @@ function stream(enabled: boolean) {
 }
 function reset(count = Number(select("scene"))) {
   stream(false);
-  pending = new WeakSet<Message>();
-  pendingUpdates.clear();
-  pendingSelection = undefined;
-  list = new ListState(samples(count));
+  hovered = undefined;
+  list.replace(samples(count));
   nextId = count + 1;
   index.value = String(Math.max(0, count - 1));
-  buildRenderer();
   report(`加载 ${count} 条消息`);
 }
 el("scene").onchange = () => reset();
@@ -204,25 +187,27 @@ el("prepend").onclick = () => insert(1, true);
 el("append").onclick = () => insert(1);
 el("batch").onclick = () => insert(100);
 el("stream").onclick = () => stream(timer === undefined);
-index.oninput = () => {
-  pendingSelection = undefined;
-  requestDraw();
-};
+index.oninput = requestDraw;
 for (const id of ["remove", "recall"])
   el(id).onclick = () => {
     const item = list.at(index.valueAsNumber);
     if (item) mutate(item, id === "remove");
   };
 function jump(target: number, block: "start" | "center" | "end") {
-  pendingSelection = undefined;
   if (!list.at(target)) return;
   index.value = String(target);
-  list.scrollTo(target, { animated: animated(), block });
+  list.scrollTo({ index: target, block }, { duration: animated() ? 280 : 0 });
   report(`定位到索引 ${target} · ${block}`);
 }
-el("top").onclick = () => jump(0, "start");
+function jumpEdge(edge: "top" | "bottom") {
+  if (list.length === 0) return;
+  index.value = String(edge === "top" ? 0 : list.length - 1);
+  list.scrollTo({ edge }, { duration: animated() ? 280 : 0 });
+  report(`定位到${edge === "top" ? "顶部" : "底部"}`);
+}
+el("top").onclick = () => jumpEdge("top");
 el("middle").onclick = () => jump(Math.floor(list.length / 2), "center");
-el("bottom").onclick = () => jump(list.length - 1, "end");
+el("bottom").onclick = () => jumpEdge("bottom");
 el("jump").onclick = () =>
   jump(index.valueAsNumber, select("block") as "start" | "center" | "end");
 const form = el<HTMLFormElement>("compose");
@@ -255,28 +240,26 @@ function ranges() {
 }
 el("layout").oninput = (e) => {
   ranges();
-  if (e.target === input("padding")) renderer.padding = padding();
-  else {
-    // A new renderer must not inherit pending deletions owned by the old one.
-    renderer.render(feedback);
-    pendingUpdates.clear();
-    const anchor =
-      select("anchor") === "top" ? feedback.minIdx : feedback.maxIdx;
-    const target = list.at(anchor);
-    const items: Message[] = [];
-    for (const item of list) if (!pending.has(item)) items.push(item);
-    list = new ListState(items);
-    buildRenderer();
-    const i = target ? list.indexOf(target) : -1;
-    if (i >= 0) list.scrollTo(i, { animated: false });
+  if (e.target === input("padding")) {
+    list.configure({ padding: padding() });
+  } else {
+    const typographyChanged = ["size", "wrap", "justify", "lines"].includes(
+      (e.target as HTMLElement).id,
+    );
+    list.configure({
+      anchorMode: select("anchor") as "top" | "bottom",
+      underflowAlign: select("underflow") as "top" | "bottom",
+      ...(typographyChanged ? { renderItem: makeRenderItem() } : {}),
+    });
   }
-  requestDraw();
 };
 input("overlay").onchange = requestDraw;
 function scroll(delta: number) {
-  hovered = undefined;
-  list.applyScroll(delta);
-  requestDraw();
+  if (hovered !== undefined) {
+    hovered = undefined;
+    requestDraw();
+  }
+  list.scrollBy(delta);
 }
 canvas.onwheel = (e) => {
   if (e.ctrlKey) return;
@@ -287,8 +270,8 @@ canvas.onwheel = (e) => {
   );
 };
 canvas.onkeydown = (e) => {
-  if (e.key === "Home") jump(0, "start");
-  else if (e.key === "End") jump(list.length - 1, "end");
+  if (e.key === "Home") jumpEdge("top");
+  else if (e.key === "End") jumpEdge("bottom");
   else if (e.key === "ArrowUp" || e.key === "ArrowDown")
     scroll(e.key === "ArrowUp" ? 48 : -48);
   else return;
@@ -297,7 +280,7 @@ canvas.onkeydown = (e) => {
 function hit(e: MouseEvent, type: HitTest["type"]) {
   const old = hovered;
   hovered = undefined;
-  renderer.hittest({ x: e.offsetX, y: e.offsetY, type });
+  list.hitTest({ x: e.offsetX, y: e.offsetY, type });
   if (old !== hovered) requestDraw();
 }
 let touchY = 0,

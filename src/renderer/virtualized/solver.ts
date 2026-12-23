@@ -231,6 +231,8 @@ export function resolveVisibleWindow<T, V>(
           resolutionPath,
           extendVisibleWindowToOuterBounds(
             items,
+            resolutionPath,
+            layout.anchorMode,
             { drawList, shift },
             viewport,
             readResolvedItem,
@@ -277,6 +279,8 @@ export function resolveVisibleWindow<T, V>(
       resolutionPath,
       extendVisibleWindowToOuterBounds(
         items,
+        resolutionPath,
+        layout.anchorMode,
         { drawList, shift },
         viewport,
         readResolvedItem,
@@ -360,6 +364,8 @@ export function resolveVisibleWindow<T, V>(
     resolutionPath,
     extendVisibleWindowToOuterBounds(
       items,
+      resolutionPath,
+      layout.anchorMode,
       { drawList, shift },
       viewport,
       readResolvedItem,
@@ -441,6 +447,8 @@ function finalizeVisibleWindowResult<T>(
 
 function extendVisibleWindowToOuterBounds<T, V>(
   items: ListReader<T>,
+  resolved: ReadonlySet<number>,
+  anchor: ListAnchorMode,
   window: VisibleWindow<V>,
   viewport: ListViewportMetrics,
   resolveItem: (item: T, idx: number) => ResolvedItem<V>,
@@ -467,6 +475,14 @@ function extendVisibleWindowToOuterBounds<T, V>(
   let topY = topEntry.offset + window.shift;
   while (topIdx > 0) {
     const prevIdx = topIdx - 1;
+    // Preserve collapsed leading rows already traversed, without building an
+    // offscreen predecessor just because a prepend shifted the anchor.
+    if (
+      anchor === "top" &&
+      topY <= viewport.outerContentTop &&
+      !resolved.has(prevIdx)
+    )
+      break;
     if (topY <= viewport.outerContentTop && topY < -VIEWPORT_BOUNDARY_EPSILON)
       break;
     const { value, height, deferred } = resolveItem(

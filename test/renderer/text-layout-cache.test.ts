@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { MultilineText, Text } from "@src/nodes";
-import { DebugRenderer, ListRenderer, ListState } from "@src/renderer";
+import { MultilineText, Text } from "@src/nodes/text";
+import { createSurface } from "@src/renderer/base";
+import { createList } from "@src/renderer/virtualized/list";
 import type { InlineSpan, MultilineTextOptions, TextOptions } from "@src/types";
 import {
   createTextGraphics,
@@ -71,11 +72,10 @@ function createMultilineNode(
 describe("text layout cache", () => {
   test("repeated draws of the same Text node reuse cached layout work", () => {
     let graphicsMeasures = 0;
-    const renderer = new DebugRenderer(
+    const surface = createSurface(
       createTextGraphics(80, 100, () => {
         graphicsMeasures += 1;
       }),
-      {},
     );
     const node = createSingleLineNode(
       "alpha beta gamma delta epsilon zeta eta theta text-cache-repeat-single",
@@ -83,14 +83,14 @@ describe("text layout cache", () => {
     );
 
     withOffscreenMeasureCounter((offscreen) => {
-      renderer.draw(node);
+      surface.render(node);
       const warmGraphicsMeasures = graphicsMeasures;
       const warmOffscreenMeasures = offscreen.count;
 
       expect(warmGraphicsMeasures).toBeGreaterThan(0);
       expect(warmOffscreenMeasures).toBeGreaterThan(0);
 
-      renderer.draw(node);
+      surface.render(node);
 
       expect(graphicsMeasures).toBe(warmGraphicsMeasures);
       expect(offscreen.count).toBe(warmOffscreenMeasures);
@@ -139,18 +139,18 @@ describe("text layout cache", () => {
 
   test("repeated renders of the same visible MultilineText node reuse cached layout work", () => {
     let graphicsMeasures = 0;
-    const list = new ListState([
-      {
-        text: "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron text-cache-chat-repeat",
-      },
-    ]);
-    const renderer = new ListRenderer(
+    const list = createList(
       createTextGraphics(80, 100, () => {
         graphicsMeasures += 1;
       }),
       {
         anchorMode: "bottom",
-        list,
+        items: [
+          {
+            text: "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron text-cache-chat-repeat",
+          },
+        ],
+        key: (item: { text: string }) => item.text,
         renderItem: (item: { text: string }) =>
           new MultilineText(item.text, {
             align: "start",
@@ -162,14 +162,14 @@ describe("text layout cache", () => {
     );
 
     withOffscreenMeasureCounter((offscreen) => {
-      renderer.render();
+      list.render();
       const warmGraphicsMeasures = graphicsMeasures;
       const warmOffscreenMeasures = offscreen.count;
 
       expect(warmGraphicsMeasures).toBeGreaterThan(0);
       expect(warmOffscreenMeasures).toBeGreaterThan(0);
 
-      renderer.render();
+      list.render();
 
       expect(graphicsMeasures).toBe(warmGraphicsMeasures);
       expect(offscreen.count).toBe(warmOffscreenMeasures);
@@ -263,23 +263,23 @@ describe("text layout cache", () => {
     const graphics = createTextGraphics(160, 100, () => {
       graphicsMeasures += 1;
     });
-    const renderer = new DebugRenderer(graphics, {});
+    const surface = createSurface(graphics);
     const node = createMultilineNode(
       "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron text-cache-viewport",
       "16px cache-test-viewport",
     );
 
     withOffscreenMeasureCounter((offscreen) => {
-      renderer.draw(node);
+      surface.render(node);
       const warmGraphicsMeasures = graphicsMeasures;
       const warmOffscreenMeasures = offscreen.count;
 
-      renderer.draw(node);
+      surface.render(node);
       expect(graphicsMeasures).toBe(warmGraphicsMeasures);
       expect(offscreen.count).toBe(warmOffscreenMeasures);
 
       (graphics.canvas as unknown as { clientWidth: number }).clientWidth = 100;
-      renderer.draw(node);
+      surface.render(node);
 
       expect(graphicsMeasures).toBe(warmGraphicsMeasures);
       expect(offscreen.count).toBe(warmOffscreenMeasures);

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { Fixed, Flex, FlexItem, MultilineText, PaddingBox } from "@src/nodes";
-import { BaseRenderer } from "@src/renderer";
+import { Fixed, PaddingBox } from "@src/nodes/box";
+import { Flex, FlexItem } from "@src/nodes/flex";
+import { MultilineText } from "@src/nodes/text";
+import { BaseRenderer } from "@src/renderer/base";
 import type { HitTest, LayoutConstraints, Node } from "@src/types";
 import {
   createTextGraphics,

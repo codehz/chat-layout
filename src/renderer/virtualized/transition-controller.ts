@@ -159,7 +159,9 @@ export class TransitionController<
     lifecycle: TransitionLifecycleAdapter<T>,
     now = getNow(),
   ): void {
-    this.settle(now, lifecycle);
+    if (change.type !== "delete-finalize") {
+      this.settle(now, lifecycle);
+    }
     handleTransitionStateChange(
       this.#store,
       this.#snapshot,
@@ -170,7 +172,24 @@ export class TransitionController<
     );
   }
 
+  /** Ends an exit slot early, e.g. when a new item reuses its key. */
+  cancelExit(item: T, lifecycle: TransitionLifecycleAdapter<T>): void {
+    const transition = this.#store.delete(item);
+    if (transition?.observedAutoFollowBoundary != null) {
+      lifecycle.endAutoFollowBoundaryObservation(
+        transition.observedAutoFollowBoundary,
+      );
+      lifecycle.invalidateAutoFollowBoundary(
+        transition.observedAutoFollowBoundary,
+      );
+    }
+    lifecycle.onDeleteComplete(item);
+  }
+
   settle(now: number, lifecycle: TransitionLifecycleAdapter<T>): boolean {
+    if (this.#store.size === 0) {
+      return false;
+    }
     return this.#settleTransitions(
       this.#store.findCompleted(now),
       now,
@@ -183,6 +202,9 @@ export class TransitionController<
     ctx: TransitionPlanningAdapter<C, T>,
     lifecycle: TransitionLifecycleAdapter<T>,
   ): boolean {
+    if (this.#store.size === 0) {
+      return false;
+    }
     const removals = this.#store.findInvisible(this.#snapshot);
     return this.#settleTransitions(
       removals,
@@ -211,12 +233,13 @@ export class TransitionController<
     const beforeState = lifecycle.readScrollState();
     const completedDeleteIndices: number[] = [];
     for (const { item, transition } of removals) {
-      if (transition.kind === "delete") {
-        const index = lifecycle.readItemIndex(item);
-        if (index >= 0) {
-          completedDeleteIndices.push(index);
-        }
+      if (transition.kind !== "delete") continue;
+      const index = lifecycle.readItemIndex(item);
+      if (index >= 0) {
+        completedDeleteIndices.push(index);
       }
+    }
+    for (const { item, transition } of removals) {
       const removedTransition = this.#store.delete(item);
       if (removedTransition?.observedAutoFollowBoundary != null) {
         lifecycle.endAutoFollowBoundaryObservation(

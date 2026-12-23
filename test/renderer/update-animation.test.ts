@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { writeInternalListScrollState } from "@src/renderer/list-state";
 import { mockPerformanceNow } from "@test/helpers/graphics";
 import {
   createBottomTrackedRenderer as createBottomRenderer,
@@ -15,20 +14,20 @@ import {
 type Item = VirtualizedProbeItem;
 
 describe("update animation", () => {
-  test("ListState.update hard-cuts by default", () => {
+  test("update hard-cuts by default", () => {
     const draws: DrawProbe[] = [];
-    const before = { id: "before", height: 20 };
+    const before = { id: "before", key: "row", height: 20 };
     const { list, renderer } = createTopRenderer([before], draws);
 
-    const afterDefault = { id: "after-default", height: 30 };
-    list.update(before, afterDefault);
+    const afterDefault = { id: "after-default", key: "row", height: 30 };
+    list.update("row", afterDefault);
     renderer.render();
     expect(draws.map((draw) => draw.id)).toEqual(["after-default"]);
 
     draws.length = 0;
     list.update(
-      afterDefault,
-      { id: "after-zero", height: 40 },
+      "row",
+      { id: "after-zero", key: "row", height: 40 },
       { duration: 0 },
     );
     renderer.render();
@@ -40,13 +39,17 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const oldItem = { id: "old", height: 20 };
+      const oldItem = { id: "old", key: "row", height: 20 };
       const { list, renderer } = createTopRenderer(
         [oldItem, { id: "tail", height: 10 }],
         draws,
       );
 
-      list.update(oldItem, { id: "new", height: 60 }, { duration: 100 });
+      list.update(
+        "row",
+        { id: "new", key: "row", height: 60 },
+        { duration: 100 },
+      );
 
       const feedbackAtStart = createFeedback();
       expect(renderer.render(feedbackAtStart)).toBe(true);
@@ -81,17 +84,22 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const itemA = { id: "a", height: 20 };
-      const itemB = { id: "b", height: 60 };
-      const itemC = { id: "c", height: 40 };
+      const itemA = { id: "a", key: "row", height: 20 };
+      const itemB = { id: "b", key: "row", height: 60 };
+      const itemC = { id: "c", key: "row", height: 40 };
       const { list, renderer } = createTopRenderer(
         [itemA, { id: "tail", height: 10 }],
         draws,
       );
 
-      list.update(itemA, itemB, { duration: 100 });
+      list.update("row", itemB, { duration: 100 });
       now.current = 50;
-      list.update(itemB, itemC, { duration: 100 });
+      list.update("row", itemC, { duration: 100 });
+
+      expect(list.get("row")).toBe(itemC);
+      expect(list.at(0)).toBe(itemC);
+      expect(list.indexOfKey("row")).toBe(0);
+      expect(Array.from(list, (item) => item.id)).toEqual(["c", "tail"]);
 
       now.current = 75;
       renderer.render();
@@ -115,7 +123,12 @@ describe("update animation", () => {
     try {
       const draws: DrawProbe[] = [];
       const hits: string[] = [];
-      const animatedOld = { id: "animated-old", height: 30, hit: true };
+      const animatedOld = {
+        id: "animated-old",
+        key: "row",
+        height: 30,
+        hit: true,
+      };
       const { list, renderer } = createTopRenderer(
         [animatedOld, { id: "neighbor", height: 30, hit: true }],
         draws,
@@ -123,14 +136,14 @@ describe("update animation", () => {
       );
 
       list.update(
-        animatedOld,
-        { id: "animated-new", height: 30, hit: true },
+        "row",
+        { id: "animated-new", key: "row", height: 30, hit: true },
         { duration: 100 },
       );
       now.current = 50;
 
-      expect(renderer.hittest({ x: 10, y: 10, type: "click" })).toBe(false);
-      expect(renderer.hittest({ x: 10, y: 40, type: "click" })).toBe(true);
+      expect(list.hitTest({ x: 10, y: 10, type: "click" })).toBe(false);
+      expect(list.hitTest({ x: 10, y: 40, type: "click" })).toBe(true);
       expect(hits).toEqual(["neighbor"]);
     } finally {
       restoreNow();
@@ -142,12 +155,17 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const oldItem = { id: "old", height: 20, innerAlpha: 0.4 };
+      const oldItem = {
+        id: "old",
+        key: "row",
+        height: 20,
+        innerAlpha: 0.4,
+      };
       const { list, renderer } = createTopRenderer([oldItem], draws);
 
       list.update(
-        oldItem,
-        { id: "new", height: 20, innerAlpha: 0.25 },
+        "row",
+        { id: "new", key: "row", height: 20, innerAlpha: 0.25 },
         { duration: 100 },
       );
       now.current = 50;
@@ -165,15 +183,19 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const tailOld = { id: "tail-old", height: 20 };
+      const tailOld = { id: "tail-old", key: "tail", height: 20 };
       const { list, renderer } = createTopRenderer(
         [{ id: "head", height: 20 }, tailOld],
         draws,
       );
 
-      list.update(tailOld, { id: "tail-new", height: 20 }, { duration: 100 });
-      list.unshift({ id: "prefix", height: 5 });
-      list.push({ id: "suffix", height: 15 });
+      list.update(
+        "tail",
+        { id: "tail-new", key: "tail", height: 20 },
+        { duration: 100 },
+      );
+      list.prepend([{ id: "prefix", height: 5 }]);
+      list.append([{ id: "suffix", height: 15 }]);
 
       now.current = 50;
       renderer.render();
@@ -191,7 +213,7 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const hiddenOld = { id: "hidden-old", height: 20 };
+      const hiddenOld = { id: "hidden-old", key: "hidden", height: 20 };
       const { list, renderer } = createTopRenderer(
         [{ id: "head", height: 20 }, { id: "middle", height: 20 }, hiddenOld],
         draws,
@@ -200,8 +222,8 @@ describe("update animation", () => {
       );
 
       list.update(
-        hiddenOld,
-        { id: "hidden-new", height: 20 },
+        "hidden",
+        { id: "hidden-new", key: "hidden", height: 20 },
         { duration: 100 },
       );
 
@@ -210,7 +232,7 @@ describe("update animation", () => {
 
       now.current = 50;
       draws.length = 0;
-      list.applyScroll(-20);
+      list.scrollBy(-20);
 
       expect(renderer.render()).toBe(false);
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "hidden-new"]);
@@ -224,7 +246,7 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const animatedOld = { id: "animated-old", height: 20 };
+      const animatedOld = { id: "animated-old", key: "row", height: 20 };
       const { list, renderer } = createTopRenderer(
         [animatedOld, { id: "middle", height: 20 }, { id: "tail", height: 20 }],
         draws,
@@ -235,8 +257,8 @@ describe("update animation", () => {
       renderer.render();
 
       list.update(
-        animatedOld,
-        { id: "animated-new", height: 20 },
+        "row",
+        { id: "animated-new", key: "row", height: 20 },
         { duration: 100 },
       );
 
@@ -249,7 +271,7 @@ describe("update animation", () => {
         "middle",
       ]);
 
-      list.applyScroll(-20);
+      list.scrollBy(-20);
       draws.length = 0;
       expect(renderer.render()).toBe(true);
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "tail"]);
@@ -272,7 +294,7 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const middleOld = { id: "middle-old", height: 30 };
+      const middleOld = { id: "middle-old", key: "row", height: 30 };
       const { list, renderer } = createBottomRenderer(
         [{ id: "top", height: 20 }, middleOld, { id: "bottom", height: 20 }],
         draws,
@@ -283,8 +305,8 @@ describe("update animation", () => {
       renderer.render();
 
       list.update(
-        middleOld,
-        { id: "middle-new", height: 30 },
+        "row",
+        { id: "middle-new", key: "row", height: 30 },
         { duration: 100 },
       );
 
@@ -315,7 +337,7 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const oldItem = { id: "old", height: 20 };
+      const oldItem = { id: "old", key: "row", height: 20 };
       const { list, renderer } = createTopRenderer(
         [{ id: "head", height: 40 }, { id: "middle", height: 40 }, oldItem],
         draws,
@@ -326,7 +348,11 @@ describe("update animation", () => {
       );
 
       renderer.render();
-      list.update(oldItem, { id: "new", height: 20 }, { duration: 100 });
+      list.update(
+        "row",
+        { id: "new", key: "row", height: 20 },
+        { duration: 100 },
+      );
 
       now.current = 50;
       draws.length = 0;
@@ -347,9 +373,9 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const oldItem = { id: "old", height: 20 };
-      const midItem = { id: "mid", height: 20 };
-      const newItem = { id: "new", height: 20 };
+      const oldItem = { id: "old", key: "row", height: 20 };
+      const midItem = { id: "mid", key: "row", height: 20 };
+      const newItem = { id: "new", key: "row", height: 20 };
       const { list, renderer } = createTopRenderer(
         [oldItem, { id: "middle", height: 20 }, { id: "tail", height: 20 }],
         draws,
@@ -358,21 +384,21 @@ describe("update animation", () => {
       );
 
       renderer.render();
-      list.update(oldItem, midItem, { duration: 100 });
+      list.update("row", midItem, { duration: 100 });
 
       now.current = 50;
       draws.length = 0;
       expect(renderer.render()).toBe(true);
       expect(draws.map((draw) => draw.id)).toEqual(["old", "mid", "middle"]);
 
-      list.applyScroll(-20);
-      list.update(midItem, newItem, { duration: 100 });
+      list.scrollBy(-20);
+      list.update("row", newItem, { duration: 100 });
 
       draws.length = 0;
       expect(renderer.render()).toBe(false);
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "tail"]);
 
-      list.applyScroll(20);
+      list.scrollBy(20);
       draws.length = 0;
       expect(renderer.render()).toBe(false);
       expect(draws.map((draw) => draw.id)).toEqual(["new", "middle"]);
@@ -387,8 +413,8 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const oldItem = { id: "old", height: 160 };
-      const newItem = { id: "new", height: 80 };
+      const oldItem = { id: "old", key: "row", height: 160 };
+      const newItem = { id: "new", key: "row", height: 80 };
       const { list, renderer } = createBottomRenderer(
         [
           { id: "head", height: 20 },
@@ -401,14 +427,11 @@ describe("update animation", () => {
         80,
       );
 
-      writeInternalListScrollState(list, {
-        position: 1,
-        offset: 100,
-      });
+      list.model.writeScroll({ position: 1, offset: 100 }, "internal");
       renderer.render();
 
       draws.length = 0;
-      list.update(oldItem, newItem, { duration: 100 });
+      list.update("row", newItem, { duration: 100 });
 
       now.current = 50;
       expect(renderer.render()).toBe(true);
@@ -426,8 +449,8 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const oldItem = { id: "old", height: 80 };
-      const newItem = { id: "new", height: 30 };
+      const oldItem = { id: "old", key: "row", height: 80 };
+      const newItem = { id: "new", key: "row", height: 30 };
       const { list, renderer } = createTopRenderer(
         [oldItem, { id: "middle", height: 40 }, { id: "tail", height: 40 }],
         draws,
@@ -435,14 +458,11 @@ describe("update animation", () => {
         40,
       );
 
-      writeInternalListScrollState(list, {
-        position: 0,
-        offset: -45,
-      });
+      list.model.writeScroll({ position: 0, offset: -45 }, "internal");
       renderer.render();
 
       draws.length = 0;
-      list.update(oldItem, newItem, { duration: 100 });
+      list.update("row", newItem, { duration: 100 });
 
       now.current = 50;
       expect(renderer.render()).toBe(true);
@@ -453,8 +473,8 @@ describe("update animation", () => {
       expect(renderer.render()).toBe(true);
       expect(draws.map((draw) => draw.id)).toEqual(["middle"]);
       expect(draws.find((draw) => draw.id === "middle")?.y).toBeCloseTo(0);
-      expect(list.position).toBe(1);
-      expect(list.offset).toBeCloseTo(0);
+      expect(list.model.position).toBe(1);
+      expect(list.model.offset).toBeCloseTo(0);
 
       draws.length = 0;
       expect(renderer.render()).toBe(false);
@@ -469,8 +489,8 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const oldItem = { id: "old", height: 80 };
-      const newItem = { id: "new", height: 30 };
+      const oldItem = { id: "old", key: "row", height: 80 };
+      const newItem = { id: "new", key: "row", height: 30 };
       const { list, renderer } = createTopRenderer(
         [oldItem, { id: "middle", height: 40 }, { id: "tail", height: 40 }],
         draws,
@@ -478,20 +498,17 @@ describe("update animation", () => {
         40,
       );
 
-      writeInternalListScrollState(list, {
-        position: 0,
-        offset: -45,
-      });
+      list.model.writeScroll({ position: 0, offset: -45 }, "internal");
       renderer.render();
 
       draws.length = 0;
-      list.update(oldItem, newItem, { duration: 100 });
+      list.update("row", newItem, { duration: 100 });
 
       now.current = 50;
       expect(renderer.render()).toBe(true);
       expect(draws.find((draw) => draw.id === "middle")?.y).toBeCloseTo(10);
 
-      list.applyScroll(-10);
+      list.scrollBy(-10);
       now.current = 60;
       draws.length = 0;
       expect(renderer.render()).toBe(true);
@@ -504,8 +521,8 @@ describe("update animation", () => {
       expect(draws.find((draw) => draw.id === "tail")?.y).toBeCloseTo(
         middleY + 40,
       );
-      expect(list.position).toBe(1);
-      expect(list.offset).toBeCloseTo(middleY);
+      expect(list.model.position).toBe(1);
+      expect(list.model.offset).toBeCloseTo(middleY);
 
       draws.length = 0;
       expect(renderer.render()).toBe(false);
@@ -526,8 +543,8 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const oldItem = { id: "old", height: 80 };
-      const newItem = { id: "new", height: 30 };
+      const oldItem = { id: "old", key: "row", height: 80 };
+      const newItem = { id: "new", key: "row", height: 30 };
       const { list, renderer } = createBottomRenderer(
         [{ id: "head", height: 40 }, { id: "middle", height: 40 }, oldItem],
         draws,
@@ -535,14 +552,11 @@ describe("update animation", () => {
         40,
       );
 
-      writeInternalListScrollState(list, {
-        position: 2,
-        offset: 50,
-      });
+      list.model.writeScroll({ position: 2, offset: 50 }, "internal");
       renderer.render();
 
       draws.length = 0;
-      list.update(oldItem, newItem, { duration: 100 });
+      list.update("row", newItem, { duration: 100 });
 
       now.current = 50;
       expect(renderer.render()).toBe(true);
@@ -554,8 +568,8 @@ describe("update animation", () => {
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "head"]);
       expect(draws.find((draw) => draw.id === "middle")?.y).toBeCloseTo(0);
       expect(draws.find((draw) => draw.id === "head")?.y).toBeCloseTo(-40);
-      expect(list.position).toBe(1);
-      expect(list.offset).toBeCloseTo(0);
+      expect(list.model.position).toBe(1);
+      expect(list.model.offset).toBeCloseTo(0);
 
       draws.length = 0;
       expect(renderer.render()).toBe(false);
@@ -571,8 +585,8 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const oldItem = { id: "old", height: 80 };
-      const newItem = { id: "new", height: 30 };
+      const oldItem = { id: "old", key: "row", height: 80 };
+      const newItem = { id: "new", key: "row", height: 30 };
       const { list, renderer } = createTopRenderer(
         [oldItem, { id: "middle", height: 40 }, { id: "tail", height: 40 }],
         draws,
@@ -580,14 +594,11 @@ describe("update animation", () => {
         40,
       );
 
-      writeInternalListScrollState(list, {
-        position: 0,
-        offset: -50,
-      });
+      list.model.writeScroll({ position: 0, offset: -50 }, "internal");
       renderer.render();
 
       draws.length = 0;
-      list.update(oldItem, newItem, { duration: 100 });
+      list.update("row", newItem, { duration: 100 });
 
       now.current = 100;
       expect(renderer.render()).toBe(false);
@@ -599,14 +610,14 @@ describe("update animation", () => {
       expect(draws.find((draw) => draw.id === "tail")?.y).toBeCloseTo(
         middleY + 40,
       );
-      expect(list.position).toBe(1);
-      expect(list.offset).toBeCloseTo(middleY);
+      expect(list.model.position).toBe(1);
+      expect(list.model.offset).toBeCloseTo(middleY);
     } finally {
       restoreNow();
     }
   });
 
-  test("top-underflow pushAll still animates when the list remains short", () => {
+  test("top-underflow append still animates when the list remains short", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);
     try {
@@ -622,7 +633,7 @@ describe("update animation", () => {
       renderer.render();
 
       draws.length = 0;
-      list.pushAll([{ id: "new", height: 30 }], {
+      list.append([{ id: "new", height: 30 }], {
         duration: 100,
       });
 
@@ -647,7 +658,7 @@ describe("update animation", () => {
     }
   });
 
-  test("top-underflow unshiftAll reflows existing content without a first-frame jump", () => {
+  test("top-underflow prepend reflows existing content without a first-frame jump", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);
     try {
@@ -663,7 +674,7 @@ describe("update animation", () => {
       renderer.render();
 
       draws.length = 0;
-      list.unshiftAll([{ id: "new", height: 10 }], {
+      list.prepend([{ id: "new", height: 10 }], {
         duration: 100,
       });
 
@@ -693,7 +704,7 @@ describe("update animation", () => {
     }
   });
 
-  test("bottom-underflow pushAll reflows continuously while crossing the fill threshold", () => {
+  test("bottom-underflow append reflows continuously while crossing the fill threshold", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);
     try {
@@ -712,7 +723,7 @@ describe("update animation", () => {
       renderer.render();
 
       draws.length = 0;
-      list.pushAll([{ id: "new", height: 50 }], {
+      list.append([{ id: "new", height: 50 }], {
         duration: 100,
       });
 
@@ -764,14 +775,14 @@ describe("update animation", () => {
         "bottom",
       );
       expected.renderer.render();
-      expect(list.position).toBe(expected.list.position);
-      expect(list.offset).toBeCloseTo(expected.list.offset);
+      expect(list.model.position).toBe(expected.list.model.position);
+      expect(list.model.offset).toBeCloseTo(expected.list.model.offset);
     } finally {
       restoreNow();
     }
   });
 
-  test("pushAll animates into bottom padding without moving the filled content viewport", () => {
+  test("append animates into bottom padding without moving the filled content viewport", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);
     try {
@@ -791,7 +802,7 @@ describe("update animation", () => {
       renderer.render();
 
       draws.length = 0;
-      list.pushAll([{ id: "new", height: 20 }], {
+      list.append([{ id: "new", height: 20 }], {
         duration: 100,
       });
 
@@ -836,16 +847,13 @@ describe("update animation", () => {
         viewportHeight,
       );
 
-      list.scrollTo(items.length - 1, {
-        animated: false,
-        block: "end",
-      });
+      list.scrollTo({ index: items.length - 1, block: "end" });
       renderer.render();
 
       draws.length = 0;
-      list.pushAll([{ id: "new", height: 50 }], {
+      list.append([{ id: "new", height: 50 }], {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       now.current = 100;
@@ -863,14 +871,14 @@ describe("update animation", () => {
         [],
         viewportHeight,
       );
-      expected.list.scrollTo(expected.list.length - 1, {
-        animated: false,
+      expected.list.scrollTo({
+        index: expected.list.length - 1,
         block: "end",
       });
       expected.renderer.render();
 
-      expect(list.position).toBe(expected.list.position);
-      expect(list.offset).toBeCloseTo(expected.list.offset);
+      expect(list.model.position).toBe(expected.list.model.position);
+      expect(list.model.offset).toBeCloseTo(expected.list.model.offset);
     } finally {
       restoreNow();
     }
@@ -881,7 +889,7 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const item = { id: "item", height: 80 };
+      const item = { id: "item", key: "item", height: 80 };
       const { list, renderer } = createBottomRenderer(
         [{ id: "head", height: 40 }, { id: "middle", height: 40 }, item],
         draws,
@@ -889,16 +897,17 @@ describe("update animation", () => {
         40,
       );
 
-      list.scrollToBottom({ animated: false });
+      list.scrollTo({ edge: "bottom" });
       renderer.render();
 
-      writeInternalListScrollState(list, {
-        position: 2,
-        offset: 35,
-      });
+      list.model.writeScroll({ position: 2, offset: 35 }, "internal");
       renderer.render();
 
-      list.update(item, { id: "new", height: 30 }, { duration: 100 });
+      list.update(
+        "item",
+        { id: "new", key: "item", height: 30 },
+        { duration: 100 },
+      );
 
       now.current = 100;
       draws.length = 0;
@@ -914,9 +923,9 @@ describe("update animation", () => {
       expect(snappingFeedback.canAutoFollowBottom).toBe(true);
       expect(readDrawY(draws, "middle")!).toBeGreaterThan(0);
 
-      list.pushAll([{ id: "tail-2", height: 20 }], {
+      list.append([{ id: "tail-2", height: 20 }], {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       for (const time of [110, 210, 310]) {
@@ -935,11 +944,11 @@ describe("update animation", () => {
         [],
         40,
       );
-      expected.list.scrollToBottom({ animated: false });
+      expected.list.scrollTo({ edge: "bottom" });
       expected.renderer.render();
 
-      expect(list.position).toBe(expected.list.position);
-      expect(list.offset).toBeCloseTo(expected.list.offset);
+      expect(list.model.position).toBe(expected.list.model.position);
+      expect(list.model.offset).toBeCloseTo(expected.list.model.offset);
     } finally {
       restoreNow();
     }
@@ -964,12 +973,12 @@ describe("update animation", () => {
         { top: 20, bottom: 20 },
       );
 
-      list.scrollToTop({ animated: false });
+      list.scrollTo({ edge: "top" });
       renderer.render();
 
-      list.unshiftAll([{ id: "new", height: 30 }], {
+      list.prepend([{ id: "new", height: 30 }], {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       expect(renderer.render()).toBe(true);
@@ -996,7 +1005,7 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const item = { id: "item", height: 80 };
+      const item = { id: "item", key: "item", height: 80 };
       const { list, renderer } = createTopRenderer(
         [item, { id: "middle", height: 40 }, { id: "tail", height: 40 }],
         draws,
@@ -1004,16 +1013,17 @@ describe("update animation", () => {
         40,
       );
 
-      list.scrollToTop({ animated: false });
+      list.scrollTo({ edge: "top" });
       renderer.render();
 
-      writeInternalListScrollState(list, {
-        position: 0,
-        offset: -35,
-      });
+      list.model.writeScroll({ position: 0, offset: -35 }, "internal");
       renderer.render();
 
-      list.update(item, { id: "new", height: 30 }, { duration: 100 });
+      list.update(
+        "item",
+        { id: "new", key: "item", height: 30 },
+        { duration: 100 },
+      );
 
       now.current = 100;
       draws.length = 0;
@@ -1029,9 +1039,9 @@ describe("update animation", () => {
       expect(snappingFeedback.canAutoFollowTop).toBe(true);
       expect(readDrawY(draws, "middle")!).toBeLessThan(0);
 
-      list.unshiftAll([{ id: "head-2", height: 20 }], {
+      list.prepend([{ id: "head-2", height: 20 }], {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       for (const time of [110, 210, 310]) {
@@ -1050,11 +1060,11 @@ describe("update animation", () => {
         [],
         40,
       );
-      expected.list.scrollToTop({ animated: false });
+      expected.list.scrollTo({ edge: "top" });
       expected.renderer.render();
 
-      expect(list.position).toBe(expected.list.position);
-      expect(list.offset).toBeCloseTo(expected.list.offset);
+      expect(list.model.position).toBe(expected.list.model.position);
+      expect(list.model.offset).toBeCloseTo(expected.list.model.offset);
     } finally {
       restoreNow();
     }
@@ -1065,7 +1075,7 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const item = { id: "item", height: 80 };
+      const item = { id: "item", key: "item", height: 80 };
       const { list, renderer } = createBottomRenderer(
         [item, { id: "middle", height: 40 }, { id: "tail", height: 40 }],
         draws,
@@ -1073,13 +1083,17 @@ describe("update animation", () => {
         100,
       );
 
-      list.scrollToBottom({ animated: false });
+      list.scrollTo({ edge: "bottom" });
       const initialFeedback = createFeedback();
       renderer.render(initialFeedback);
       expect(initialFeedback.canAutoFollowTop).toBe(false);
       expect(initialFeedback.canAutoFollowBottom).toBe(true);
 
-      list.update(item, { id: "new", height: 20 }, { duration: 100 });
+      list.update(
+        "item",
+        { id: "new", key: "item", height: 20 },
+        { duration: 100 },
+      );
 
       now.current = 100;
       const settledFeedback = createFeedback();
@@ -1096,7 +1110,7 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const item = { id: "item", height: 20 };
+      const item = { id: "item", key: "item", height: 20 };
       const { list, renderer } = createBottomRenderer(
         [item, { id: "middle", height: 40 }, { id: "tail", height: 40 }],
         draws,
@@ -1104,13 +1118,17 @@ describe("update animation", () => {
         100,
       );
 
-      list.scrollToBottom({ animated: false });
+      list.scrollTo({ edge: "bottom" });
       const initialFeedback = createFeedback();
       renderer.render(initialFeedback);
       expect(initialFeedback.canAutoFollowTop).toBe(true);
       expect(initialFeedback.canAutoFollowBottom).toBe(true);
 
-      list.update(item, { id: "new", height: 80 }, { duration: 100 });
+      list.update(
+        "item",
+        { id: "new", key: "item", height: 80 },
+        { duration: 100 },
+      );
 
       now.current = 100;
       const settledFeedback = createFeedback();
@@ -1127,7 +1145,7 @@ describe("update animation", () => {
     const restoreNow = mockPerformanceNow(now);
     try {
       const draws: DrawProbe[] = [];
-      const item = { id: "item", height: 80 };
+      const item = { id: "item", key: "item", height: 80 };
       const { list, renderer } = createTopRenderer(
         [{ id: "head", height: 40 }, { id: "middle", height: 40 }, item],
         draws,
@@ -1135,13 +1153,17 @@ describe("update animation", () => {
         100,
       );
 
-      list.scrollToTop({ animated: false });
+      list.scrollTo({ edge: "top" });
       const initialFeedback = createFeedback();
       renderer.render(initialFeedback);
       expect(initialFeedback.canAutoFollowTop).toBe(true);
       expect(initialFeedback.canAutoFollowBottom).toBe(false);
 
-      list.update(item, { id: "new", height: 20 }, { duration: 100 });
+      list.update(
+        "item",
+        { id: "new", key: "item", height: 20 },
+        { duration: 100 },
+      );
 
       now.current = 100;
       const settledFeedback = createFeedback();
@@ -1166,27 +1188,27 @@ describe("update animation", () => {
       );
 
       renderer.render();
-      list.pushAll([{ id: "new", height: 30, hit: true }], {
+      list.append([{ id: "new", height: 30, hit: true }], {
         duration: 100,
       });
       now.current = 50;
 
-      expect(renderer.hittest({ x: 10, y: 10, type: "click" })).toBe(true);
-      expect(renderer.hittest({ x: 10, y: 30, type: "click" })).toBe(false);
+      expect(list.hitTest({ x: 10, y: 10, type: "click" })).toBe(true);
+      expect(list.hitTest({ x: 10, y: 30, type: "click" })).toBe(false);
       expect(hits).toEqual(["head"]);
     } finally {
       restoreNow();
     }
   });
 
-  test("pushAll and unshiftAll hard-cut without a prior visible snapshot or with zero duration", () => {
+  test("append and prepend hard-cut without a prior visible snapshot or with zero duration", () => {
     const noSnapshotDraws: DrawProbe[] = [];
     const noSnapshot = createTopRenderer(
       [{ id: "head", height: 20 }],
       noSnapshotDraws,
     );
 
-    noSnapshot.list.pushAll([{ id: "new", height: 30 }], {
+    noSnapshot.list.append([{ id: "new", height: 30 }], {
       duration: 100,
     });
     expect(noSnapshot.renderer.render()).toBe(false);
@@ -1203,7 +1225,7 @@ describe("update animation", () => {
     zeroDuration.renderer.render();
 
     zeroDurationDraws.length = 0;
-    zeroDuration.list.unshiftAll([{ id: "new-head", height: 10 }], {
+    zeroDuration.list.prepend([{ id: "new-head", height: 10 }], {
       duration: 0,
     });
     expect(zeroDuration.renderer.render()).toBe(false);
@@ -1211,7 +1233,7 @@ describe("update animation", () => {
     expect(readDrawY(zeroDurationDraws, "head")).toBeCloseTo(10);
   });
 
-  test("rendered empty top-aligned lists animate the first pushAll and unshiftAll without directional slide", () => {
+  test("rendered empty top-aligned lists animate the first append and prepend without directional slide", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);
     try {
@@ -1219,7 +1241,7 @@ describe("update animation", () => {
       const pushCase = createTopRenderer<Item>([], pushDraws);
       expect(pushCase.renderer.render()).toBe(false);
 
-      pushCase.list.pushAll([{ id: "push", height: 30 }], {
+      pushCase.list.append([{ id: "push", height: 30 }], {
         duration: 100,
       });
       expect(pushCase.renderer.render()).toBe(true);
@@ -1243,7 +1265,7 @@ describe("update animation", () => {
       const unshiftCase = createTopRenderer<Item>([], unshiftDraws);
       expect(unshiftCase.renderer.render()).toBe(false);
 
-      unshiftCase.list.unshiftAll([{ id: "unshift", height: 30 }], {
+      unshiftCase.list.prepend([{ id: "unshift", height: 30 }], {
         duration: 100,
       });
       expect(unshiftCase.renderer.render()).toBe(true);
@@ -1282,7 +1304,7 @@ describe("update animation", () => {
       );
       expect(pushCase.renderer.render()).toBe(false);
 
-      pushCase.list.pushAll([{ id: "push", height: 30 }], {
+      pushCase.list.append([{ id: "push", height: 30 }], {
         duration: 100,
       });
       expect(pushCase.renderer.render()).toBe(true);
@@ -1312,7 +1334,7 @@ describe("update animation", () => {
       );
       expect(unshiftCase.renderer.render()).toBe(false);
 
-      unshiftCase.list.unshiftAll([{ id: "unshift", height: 30 }], {
+      unshiftCase.list.prepend([{ id: "unshift", height: 30 }], {
         duration: 100,
       });
       expect(unshiftCase.renderer.render()).toBe(true);
@@ -1341,7 +1363,7 @@ describe("update animation", () => {
     const draws: DrawProbe[] = [];
     const { list, renderer } = createTopRenderer<Item>([], draws);
 
-    list.pushAll([{ id: "new", height: 30 }], {
+    list.append([{ id: "new", height: 30 }], {
       duration: 100,
     });
 

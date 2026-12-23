@@ -110,6 +110,20 @@ export function drawSampledLayers<
   return result;
 }
 
+function readRenderableTransition<
+  C extends CanvasRenderingContext2D,
+  T extends {},
+>(
+  item: T,
+  now: number,
+  store: TransitionStore<C, T>,
+): ActiveItemTransition<C> | undefined {
+  const active = store.readActive(item, now);
+  if (active != null) return active;
+  const stored = store.readStored(item);
+  return stored?.kind === "delete" ? stored : undefined;
+}
+
 export function getTransitionedItemHeight<
   C extends CanvasRenderingContext2D,
   T extends {},
@@ -123,6 +137,10 @@ export function getTransitionedItemHeight<
   if (transition != null) {
     return sampleScalarAnimation(transition.height, now);
   }
+  // Settlement reads the old anchor before remapping deleted intervals.
+  // Use the original slot height without rebuilding a discarded row node.
+  const stored = store.readStored(item);
+  if (stored?.kind === "delete") return stored.height.from;
   const node = adapter.renderItem(item);
   return adapter.measureNode(node).height;
 }
@@ -136,7 +154,7 @@ export function resolveTransitionedItem<
   store: TransitionStore<C, T>,
   adapter: TransitionRenderAdapter<C, T>,
 ): ResolvedItem<VirtualizedResolvedItem> {
-  const transition = store.readActive(item, now);
+  const transition = readRenderableTransition(item, now, store);
   if (transition == null) {
     const node = adapter.renderItem(item);
     return {
@@ -169,7 +187,7 @@ export function readCurrentVisualState<
   store: TransitionStore<C, T>,
   adapter: Pick<TransitionRenderAdapter<C, T>, "renderItem" | "measureNode">,
 ): CurrentVisualState<C> {
-  const transition = store.readActive(item, now);
+  const transition = readRenderableTransition(item, now, store);
   if (transition != null && transition.layers.length > 0) {
     const primaryLayer = transition.layers[transition.layers.length - 1]!;
     return {

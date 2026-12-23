@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { MultilineText } from "@src/nodes";
+import { MultilineText } from "@src/nodes/text";
 import { walkPreparedLineRanges } from "@src/text/inline-engine";
 import {
   analyzeLineForJustify,

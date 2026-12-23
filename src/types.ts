@@ -108,7 +108,9 @@ export type TextEllipsisPosition = "start" | "end" | "middle";
 /**
  * Shared text styling options for text nodes.
  */
-export interface TextStyleOptions<C extends CanvasRenderingContext2D> {
+export interface TextStyleOptions<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+> {
   /** Height of each rendered line in CSS pixels. */
   lineHeight: number;
   /** Canvas font string used for measurement and drawing. */
@@ -126,7 +128,9 @@ export interface TextStyleOptions<C extends CanvasRenderingContext2D> {
 /**
  * A span-like inline text fragment used by rich text nodes.
  */
-export interface InlineSpan<C extends CanvasRenderingContext2D> {
+export interface InlineSpan<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+> {
   /** Source text contained in this inline fragment. */
   text: string;
   /** Canvas font string override for this fragment. Falls back to the node-level font. */
@@ -173,7 +177,9 @@ export interface TextJustifyOptions {
 /**
  * Options for multi-line text nodes.
  */
-export interface MultilineTextOptions<C extends CanvasRenderingContext2D>
+export interface MultilineTextOptions<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>
   extends TextStyleOptions<C>, TextJustifyOptions {
   /** Logical alignment that matches `Place.align`. */
   align?: TextAlign;
@@ -189,7 +195,7 @@ export interface MultilineTextOptions<C extends CanvasRenderingContext2D>
  * Options for single-line text nodes.
  */
 export interface TextOptions<
-  C extends CanvasRenderingContext2D,
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
 > extends TextStyleOptions<C> {
   /** Default: clip overflow to the constrained first line. */
   overflow?: TextOverflowMode;
@@ -244,9 +250,11 @@ export interface FlexContainerOptions {
 /**
  * Runtime services exposed to every node during layout, drawing, and hit-testing.
  */
-export interface Context<C extends CanvasRenderingContext2D> {
+export interface Context<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+> {
   /** The backing canvas rendering context. */
-  graphics: C;
+  readonly graphics: C;
 
   /** Active layout constraints for the current call stack. */
   readonly constraints?: Readonly<LayoutConstraints>;
@@ -296,7 +304,9 @@ export interface HitTest {
 /**
  * Fundamental layout node contract.
  */
-export interface Node<C extends CanvasRenderingContext2D> {
+export interface Node<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+> {
   /** Measure the node under the current layout constraints. */
   measure(ctx: Context<C>): Box;
   /** Optional intrinsic lower bound used by flex-shrink saturation. */
@@ -333,4 +343,19 @@ export interface FlexLayoutResult<C extends CanvasRenderingContext2D> {
   contentBox: LayoutRect;
   children: ChildLayoutResult<C>[];
   constraints?: LayoutConstraints;
+}
+
+export interface NodeSpec<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+> {
+  children?: readonly Node<C>[];
+  measure(ctx: Context<C>): Box;
+  minContent?(ctx: Context<C>): Box;
+  paint?(
+    ctx: Context<C>,
+    x: number,
+    y: number,
+    size: Readonly<Box>,
+  ): boolean | void;
+  hit?(ctx: Context<C>, test: HitTest, size: Readonly<Box>): boolean;
 }

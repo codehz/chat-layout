@@ -85,8 +85,12 @@ export function replaceNodesParent<C extends CanvasRenderingContext2D>(
   nextNodes: Iterable<Node<C>>,
   parent: Node<C>,
 ): void {
-  const previousSnapshot = Array.from(previousNodes);
-  const nextSnapshot = Array.from(nextNodes);
+  const previousSnapshot = Array.isArray(previousNodes)
+    ? previousNodes
+    : Array.from(previousNodes);
+  const nextSnapshot = Array.isArray(nextNodes)
+    ? nextNodes
+    : Array.from(nextNodes);
   if (
     previousSnapshot.length === nextSnapshot.length &&
     previousSnapshot.every((node, index) => node === nextSnapshot[index])

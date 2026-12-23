@@ -1,4 +1,5 @@
 import type { Node } from "../../types";
+import { normalizeDuration } from "../list-state-normalize";
 import type { VisibleWindowResult } from "./solver";
 import { readCurrentVisualState } from "./transition-render";
 import type {
@@ -15,13 +16,6 @@ import type {
   TransitionStore,
 } from "./transition-store";
 import { ALPHA_EPSILON } from "./virtualized-types";
-
-function normalizeDuration(duration: number | undefined): number {
-  return Math.max(
-    0,
-    typeof duration === "number" && Number.isFinite(duration) ? duration : 0,
-  );
-}
 
 function createScalarAnimation(
   from: number,

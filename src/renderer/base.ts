@@ -215,7 +215,7 @@ export class BaseRenderer<
     this.#lastWidth = this.graphics.canvas.clientWidth;
   }
 
-  #clearAllCaches(): void {
+  protected _clearAllCaches(): void {
     this.#cache = new NodeCache<C, Box>();
     this.#layoutCache = new NodeCache<C, FlexLayoutResult<C>>();
     this.#textLayoutCache = new NodeCache<C, unknown, TextLayoutCacheKey>(2);
@@ -226,7 +226,7 @@ export class BaseRenderer<
     if (this.#lastWidth === width) {
       return;
     }
-    this.#clearAllCaches();
+    this._clearAllCaches();
     this.#lastWidth = width;
   }
 
@@ -393,7 +393,16 @@ export class DebugRenderer<
   /**
    * Clears the viewport and draws the provided root node.
    */
-  draw(node: Node<C>): boolean {
+  measure(
+    node: Node<C>,
+    constraints: LayoutConstraints = this.getRootConstraints(),
+  ) {
+    return this.measureNode(node, constraints);
+  }
+  invalidate(node: Node<C>) {
+    this.invalidateNode(node);
+  }
+  render(node: Node<C>): boolean {
     const { clientWidth: viewportWidth, clientHeight: viewportHeight } =
       this.graphics.canvas;
     this.graphics.clearRect(0, 0, viewportWidth, viewportHeight);
@@ -403,7 +412,21 @@ export class DebugRenderer<
   /**
    * Hit-tests the provided root node using viewport-relative coordinates.
    */
-  hittest(node: Node<C>, test: HitTest): boolean {
+  hitTest(node: Node<C>, test: HitTest): boolean {
     return this.hittestRootNode(node, test);
   }
+}
+
+export interface Surface<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+> {
+  measure(node: Node<C>, constraints?: LayoutConstraints): Box;
+  render(node: Node<C>): boolean;
+  hitTest(node: Node<C>, test: HitTest): boolean;
+  invalidate(node: Node<C>): void;
+}
+export function createSurface<
+  C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
+>(graphics: C): Surface<C> {
+  return new DebugRenderer(graphics, {});
 }

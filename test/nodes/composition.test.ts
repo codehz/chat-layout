@@ -1,16 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  Fixed,
-  Flex,
-  FlexItem,
-  MultilineText,
-  PaddingBox,
-  Place,
-  ShrinkWrap,
-  Text,
-} from "@src/nodes";
-import { BaseRenderer } from "@src/renderer";
+import { Fixed, PaddingBox } from "@src/nodes/box";
+import { Flex, FlexItem } from "@src/nodes/flex";
+import { Place } from "@src/nodes/place";
+import { ShrinkWrap } from "@src/nodes/shrinkwrap";
+import { MultilineText, Text } from "@src/nodes/text";
+import { BaseRenderer } from "@src/renderer/base";
 import type {
   Box,
   HitTest,

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { writeInternalListScrollState } from "@src/renderer/list-state";
 import { mockPerformanceNow } from "@test/helpers/graphics";
 import {
   createBottomTrackedRenderer as createBottomRenderer,
@@ -15,7 +14,7 @@ import {
 type Item = VirtualizedProbeItem;
 
 describe("delete animation", () => {
-  test("ListState.delete hard-cuts by default", () => {
+  test("remove hard-cuts by default", () => {
     const draws: DrawProbe[] = [];
     const item = { id: "item", height: 20 };
     const { list, renderer } = createTopRenderer(
@@ -25,7 +24,7 @@ describe("delete animation", () => {
     renderer.render();
     draws.length = 0;
 
-    list.delete(item);
+    list.remove(item.id);
     renderer.render();
     expect(draws.map((d) => d.id)).toEqual(["tail"]);
     expect(Array.from(list, (i) => i.id)).toEqual(["tail"]);
@@ -44,7 +43,7 @@ describe("delete animation", () => {
 
       renderer.render();
       draws.length = 0;
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
 
       const feedbackAtStart = createFeedback();
       expect(renderer.render(feedbackAtStart)).toBe(true);
@@ -52,7 +51,7 @@ describe("delete animation", () => {
       expect(draws.find((d) => d.id === "item")?.alpha).toBeCloseTo(1);
       expect(draws.find((d) => d.id === "tail")?.y).toBeCloseTo(20);
       expectFiniteFeedback(feedbackAtStart);
-      expect(Array.from(list, (i) => i.id)).toEqual(["item", "tail"]);
+      expect(Array.from(list, (i) => i.id)).toEqual(["tail"]);
 
       now.current = 50;
       draws.length = 0;
@@ -62,7 +61,7 @@ describe("delete animation", () => {
       expect(draws.find((d) => d.id === "item")?.alpha).toBeCloseTo(0.5);
       expect(draws.find((d) => d.id === "tail")?.y).toBeCloseTo(10);
       expectFiniteFeedback(feedbackAtMid);
-      expect(Array.from(list, (i) => i.id)).toEqual(["item", "tail"]);
+      expect(Array.from(list, (i) => i.id)).toEqual(["tail"]);
 
       now.current = 100;
       draws.length = 0;
@@ -91,7 +90,7 @@ describe("delete animation", () => {
 
       renderer.render();
       draws.length = 0;
-      list.delete(head, { duration: 100 });
+      list.remove(head.id, { duration: 100 });
 
       expect(renderer.render()).toBe(true);
       expect(draws.find((draw) => draw.id === "head")?.y).toBeCloseTo(20);
@@ -130,7 +129,7 @@ describe("delete animation", () => {
 
       renderer.render();
       draws.length = 0;
-      list.delete(tail, { duration: 100 });
+      list.remove(tail.id, { duration: 100 });
 
       expect(renderer.render()).toBe(true);
       expect(draws.find((draw) => draw.id === "head")?.y).toBeCloseTo(20);
@@ -167,7 +166,7 @@ describe("delete animation", () => {
       );
 
       renderer.render();
-      list.delete(head, { duration: 100 });
+      list.remove(head.id, { duration: 100 });
       now.current = 50;
 
       draws.length = 0;
@@ -175,7 +174,7 @@ describe("delete animation", () => {
       expect(draws.find((draw) => draw.id === "head")?.y).toBeCloseTo(0);
       expect(draws.find((draw) => draw.id === "middle")?.y).toBeCloseTo(25);
 
-      list.applyScroll(-10);
+      list.scrollBy(-10);
       draws.length = 0;
       expect(renderer.render()).toBe(true);
       expect(draws.find((draw) => draw.id === "head")?.y).toBeCloseTo(-10);
@@ -201,7 +200,7 @@ describe("delete animation", () => {
 
       renderer.render();
       draws.length = 0;
-      list.delete(head, { duration: 100 });
+      list.remove(head.id, { duration: 100 });
 
       expect(renderer.render()).toBe(true);
       expect(draws.find((draw) => draw.id === "head")?.y).toBeCloseTo(0);
@@ -237,25 +236,22 @@ describe("delete animation", () => {
         40,
       );
 
-      list.scrollToBottom({ animated: false });
+      list.scrollTo({ edge: "bottom" });
       renderer.render();
 
-      writeInternalListScrollState(list, {
-        position: 2,
-        offset: 35,
-      });
+      list.model.writeScroll({ position: 2, offset: 35 }, "internal");
       renderer.render();
 
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
 
       now.current = 60;
       const settledFeedback = createFeedback();
       renderer.render(settledFeedback);
       expect(settledFeedback.canAutoFollowBottom).toBe(true);
 
-      list.pushAll([{ id: "tail-2", height: 20 }], {
+      list.append([{ id: "tail-2", height: 20 }], {
         duration: 200,
-        autoFollow: true,
+        follow: true,
       });
 
       for (const time of [60, 160, 260]) {
@@ -273,11 +269,11 @@ describe("delete animation", () => {
         [],
         40,
       );
-      expected.list.scrollToBottom({ animated: false });
+      expected.list.scrollTo({ edge: "bottom" });
       expected.renderer.render();
 
-      expect(list.position).toBe(expected.list.position);
-      expect(list.offset).toBeCloseTo(expected.list.offset);
+      expect(list.model.position).toBe(expected.list.model.position);
+      expect(list.model.offset).toBeCloseTo(expected.list.model.offset);
     } finally {
       restoreNow();
     }
@@ -296,13 +292,13 @@ describe("delete animation", () => {
         100,
       );
 
-      list.scrollToBottom({ animated: false });
+      list.scrollTo({ edge: "bottom" });
       const initialFeedback = createFeedback();
       renderer.render(initialFeedback);
       expect(initialFeedback.canAutoFollowTop).toBe(false);
       expect(initialFeedback.canAutoFollowBottom).toBe(true);
 
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
 
       now.current = 100;
       const settledFeedback = createFeedback();
@@ -324,13 +320,13 @@ describe("delete animation", () => {
       100,
     );
 
-    list.scrollToBottom({ animated: false });
+    list.scrollTo({ edge: "bottom" });
     const initialFeedback = createFeedback();
     renderer.render(initialFeedback);
     expect(initialFeedback.canAutoFollowTop).toBe(false);
     expect(initialFeedback.canAutoFollowBottom).toBe(true);
 
-    list.delete(item);
+    list.remove(item.id);
 
     const settledFeedback = createFeedback();
     expect(renderer.render(settledFeedback)).toBe(false);
@@ -353,15 +349,15 @@ describe("delete animation", () => {
         100,
       );
 
-      list.scrollToBottom({ animated: false });
+      list.scrollTo({ edge: "bottom" });
       const initialFeedback = createFeedback();
       renderer.render(initialFeedback);
       expect(initialFeedback.canAutoFollowTop).toBe(true);
       expect(initialFeedback.canAutoFollowBottom).toBe(true);
 
-      list.pushAll([{ id: "new", height: 80 }], {
+      list.append([{ id: "new", height: 80 }], {
         duration: 100,
-        autoFollow: true,
+        follow: true,
       });
 
       now.current = 100;
@@ -390,7 +386,7 @@ describe("delete animation", () => {
       );
 
       renderer.render();
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
 
       now.current = 50;
       draws.length = 0;
@@ -416,11 +412,11 @@ describe("delete animation", () => {
       );
 
       renderer.render();
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
       now.current = 50;
 
-      expect(renderer.hittest({ x: 10, y: 10, type: "click" })).toBe(false);
-      expect(renderer.hittest({ x: 10, y: 40, type: "click" })).toBe(true);
+      expect(list.hitTest({ x: 10, y: 10, type: "click" })).toBe(false);
+      expect(list.hitTest({ x: 10, y: 40, type: "click" })).toBe(true);
       expect(hits).toEqual(["neighbor"]);
     } finally {
       restoreNow();
@@ -442,7 +438,7 @@ describe("delete animation", () => {
 
       renderer.render();
       draws.length = 0;
-      list.delete(hidden, { duration: 100 });
+      list.remove(hidden.id, { duration: 100 });
 
       expect(renderer.render()).toBe(false);
       expect(draws.map((d) => d.id)).toEqual(["head", "middle"]);
@@ -466,14 +462,14 @@ describe("delete animation", () => {
       );
 
       renderer.render();
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
 
       now.current = 50;
       draws.length = 0;
       expect(renderer.render()).toBe(true);
       expect(draws.map((d) => d.id)).toContain("item");
 
-      list.applyScroll(-20);
+      list.scrollBy(-20);
       draws.length = 0;
       expect(renderer.render()).toBe(true);
       expect(draws.map((d) => d.id)).not.toContain("item");
@@ -501,14 +497,11 @@ describe("delete animation", () => {
         40,
       );
 
-      writeInternalListScrollState(list, {
-        position: 0,
-        offset: -50,
-      });
+      list.model.writeScroll({ position: 0, offset: -50 }, "internal");
       renderer.render();
 
       draws.length = 0;
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
 
       now.current = 50;
       expect(renderer.render()).toBe(true);
@@ -518,8 +511,8 @@ describe("delete animation", () => {
         "middle",
         "tail",
       ]);
-      expect(list.position).toBe(0);
-      expect(list.offset).toBeCloseTo(0);
+      expect(list.model.position).toBe(0);
+      expect(list.model.offset).toBeCloseTo(0);
 
       now.current = 75;
       draws.length = 0;
@@ -557,28 +550,25 @@ describe("delete animation", () => {
         40,
       );
 
-      writeInternalListScrollState(list, {
-        position: 0,
-        offset: -35,
-      });
+      list.model.writeScroll({ position: 0, offset: -35 }, "internal");
       renderer.render();
 
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
 
       now.current = 35;
       draws.length = 0;
       expect(renderer.render()).toBe(true);
       expect(readDrawY(draws, "middle")).toBeCloseTo(22.46, 2);
 
-      list.applyScroll(-10);
+      list.scrollBy(-10);
       now.current = 50;
       draws.length = 0;
       expect(renderer.render()).toBe(true);
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "tail"]);
       expect(readDrawY(draws, "middle")).toBeCloseTo(-5);
       expect(readDrawY(draws, "tail")).toBeCloseTo(35);
-      expect(list.position).toBe(0);
-      expect(list.offset).toBeCloseTo(-5);
+      expect(list.model.position).toBe(0);
+      expect(list.model.offset).toBeCloseTo(-5);
 
       draws.length = 0;
       expect(renderer.render()).toBe(false);
@@ -607,13 +597,10 @@ describe("delete animation", () => {
         60,
       );
 
-      writeInternalListScrollState(list, {
-        position: 0,
-        offset: -50,
-      });
+      list.model.writeScroll({ position: 0, offset: -50 }, "internal");
       renderer.render();
 
-      list.delete(items[0]!, { duration: 100 });
+      list.remove(items[0]!.id, { duration: 100 });
 
       now.current = 99;
       draws.length = 0;
@@ -622,8 +609,8 @@ describe("delete animation", () => {
       const tailAt99 = readDrawY(draws, "tail");
       expect(middleAt99).toBeCloseTo(0.02384, 4);
       expect(tailAt99).toBeCloseTo(40.02384, 4);
-      expect(list.position).toBe(2);
-      expect(list.offset).toBeCloseTo(20.02384, 4);
+      expect(list.model.position).toBe(2);
+      expect(list.model.offset).toBeCloseTo(20.02384, 4);
 
       now.current = 100;
       draws.length = 0;
@@ -635,8 +622,8 @@ describe("delete animation", () => {
         0.05,
       );
       expect(Array.from(list, (item) => item.id)).toEqual(["middle", "tail"]);
-      expect(list.position).toBe(1);
-      expect(list.offset).toBeCloseTo(20, 2);
+      expect(list.model.position).toBe(1);
+      expect(list.model.offset).toBeCloseTo(20, 2);
     } finally {
       restoreNow();
     }
@@ -654,13 +641,10 @@ describe("delete animation", () => {
       ] as const;
       const { list, renderer } = createTopRenderer([...items], draws, [], 60);
 
-      writeInternalListScrollState(list, {
-        position: 0,
-        offset: -90,
-      });
+      list.model.writeScroll({ position: 0, offset: -90 }, "internal");
       renderer.render();
 
-      list.delete(items[1]!, { duration: 100 });
+      list.remove(items[1]!.id, { duration: 100 });
 
       now.current = 99;
       draws.length = 0;
@@ -669,8 +653,8 @@ describe("delete animation", () => {
       const tailAt99 = readDrawY(draws, "tail");
       expect(headAt99).toBeCloseTo(-60.01192, 4);
       expect(tailAt99).toBeCloseTo(20, 4);
-      expect(list.position).toBe(2);
-      expect(list.offset).toBeCloseTo(20, 4);
+      expect(list.model.position).toBe(2);
+      expect(list.model.offset).toBeCloseTo(20, 4);
 
       now.current = 100;
       draws.length = 0;
@@ -682,8 +666,8 @@ describe("delete animation", () => {
         0.05,
       );
       expect(Array.from(list, (item) => item.id)).toEqual(["head", "tail"]);
-      expect(list.position).toBe(1);
-      expect(list.offset).toBeCloseTo(20, 2);
+      expect(list.model.position).toBe(1);
+      expect(list.model.offset).toBeCloseTo(20, 2);
     } finally {
       restoreNow();
     }
@@ -702,14 +686,11 @@ describe("delete animation", () => {
         40,
       );
 
-      writeInternalListScrollState(list, {
-        position: 2,
-        offset: 50,
-      });
+      list.model.writeScroll({ position: 2, offset: 50 }, "internal");
       renderer.render();
 
       draws.length = 0;
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
 
       now.current = 50;
       expect(renderer.render()).toBe(true);
@@ -720,8 +701,8 @@ describe("delete animation", () => {
         "head",
         "middle",
       ]);
-      expect(list.position).toBe(1);
-      expect(list.offset).toBeCloseTo(0);
+      expect(list.model.position).toBe(1);
+      expect(list.model.offset).toBeCloseTo(0);
 
       draws.length = 0;
       expect(renderer.render()).toBe(false);
@@ -745,7 +726,7 @@ describe("delete animation", () => {
     }
   });
 
-  test("list-state queued changes: renderer responds to delete and delete-finalize", () => {
+  test("synchronous remove drives delete and delete-finalize rendering", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);
     try {
@@ -757,13 +738,244 @@ describe("delete animation", () => {
       );
 
       renderer.render();
-      list.delete(item, { duration: 100 });
+      list.remove(item.id, { duration: 100 });
 
       now.current = 100;
       draws.length = 0;
       renderer.render();
       expect(draws.map((d) => d.id)).toEqual(["tail"]);
       expect(Array.from(list, (i) => i.id)).toEqual(["tail"]);
+    } finally {
+      restoreNow();
+    }
+  });
+
+  test("remove excludes the item immediately while its exit draws until completion", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const draws: DrawProbe[] = [];
+      const { list } = createTopRenderer(
+        [
+          { id: "A", height: 20, hit: true },
+          { id: "B", height: 10, hit: true },
+        ],
+        draws,
+      );
+      list.render();
+      draws.length = 0;
+
+      list.remove("A", { duration: 100 });
+      expect(Array.from(list, (item) => item.id)).toEqual(["B"]);
+      expect(list.get("A")).toBeUndefined();
+      expect(list.get("B")?.id).toBe("B");
+      expect(list.indexOfKey("B")).toBe(0);
+      expect(list.hitTest({ x: 10, y: 5, type: "click" })).toBe(false);
+      expect(list.hitTest({ x: 10, y: 25, type: "click" })).toBe(true);
+
+      const frameAtStart = list.render();
+      expect(draws.find((draw) => draw.id === "B")?.y).toBeCloseTo(20);
+      expect(draws.find((draw) => draw.id === "A")?.alpha).toBeCloseTo(1);
+      expect(frameAtStart.first).toBe(0);
+      expect(frameAtStart.last).toBe(0);
+      expect(frameAtStart.needsRender).toBe(true);
+
+      now.current = 50;
+      draws.length = 0;
+      const frameAtMid = list.render();
+      expect(draws.find((draw) => draw.id === "B")?.y).toBeCloseTo(10);
+      expect(draws.find((draw) => draw.id === "A")?.alpha).toBeCloseTo(0.5);
+      expect(frameAtMid.first).toBe(0);
+      expect(frameAtMid.last).toBe(0);
+      expect(frameAtMid.needsRender).toBe(true);
+
+      now.current = 100;
+      draws.length = 0;
+      const frameAtEnd = list.render();
+      expect(draws.map((draw) => draw.id)).toEqual(["B"]);
+      expect(draws.find((draw) => draw.id === "B")?.y).toBeCloseTo(0);
+      expect(frameAtEnd.first).toBe(0);
+      expect(frameAtEnd.last).toBe(0);
+      expect(frameAtEnd.needsRender).toBe(false);
+      // B now occupies A's former hit area.
+      expect(list.hitTest({ x: 10, y: 5, type: "click" })).toBe(true);
+    } finally {
+      restoreNow();
+    }
+  });
+
+  test("concurrent adjacent exits keep alignment through a prepend and finalize together", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const draws: DrawProbe[] = [];
+      const { list } = createTopRenderer(
+        [
+          { id: "A", height: 20 },
+          { id: "B", height: 20 },
+          { id: "C", height: 20 },
+          { id: "D", height: 20 },
+        ],
+        draws,
+      );
+      list.render();
+      draws.length = 0;
+
+      list.remove("A", { duration: 100 });
+      list.remove("B", { duration: 100 });
+      expect(Array.from(list, (item) => item.id)).toEqual(["C", "D"]);
+      expect(list.indexOfKey("C")).toBe(0);
+      expect(list.indexOfKey("D")).toBe(1);
+      expect(list.get("B")).toBeUndefined();
+
+      now.current = 50;
+      list.prepend([{ id: "X", height: 10 }]);
+      expect(Array.from(list, (item) => item.id)).toEqual(["X", "C", "D"]);
+      expect(list.get("C")?.id).toBe("C");
+      expect(list.indexOfKey("D")).toBe(2);
+
+      draws.length = 0;
+      expect(list.render().needsRender).toBe(true);
+      expect(readDrawY(draws, "X")).toBeCloseTo(0);
+      expect(readDrawY(draws, "A")).toBeCloseTo(10);
+      expect(readDrawY(draws, "B")).toBeCloseTo(20);
+      expect(readDrawY(draws, "C")).toBeCloseTo(30);
+      expect(readDrawY(draws, "D")).toBeCloseTo(50);
+
+      now.current = 100;
+      draws.length = 0;
+      expect(list.render().needsRender).toBe(false);
+      expect(draws.map((draw) => draw.id)).toEqual(["X", "C", "D"]);
+      expect(readDrawY(draws, "X")).toBeCloseTo(0);
+      expect(readDrawY(draws, "C")).toBeCloseTo(10);
+      expect(readDrawY(draws, "D")).toBeCloseTo(30);
+      expect(Array.from(list, (item) => item.id)).toEqual(["X", "C", "D"]);
+    } finally {
+      restoreNow();
+    }
+  });
+
+  test("reinserting a removed key ends its exit and reuses the same reference safely", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const draws: DrawProbe[] = [];
+      const itemA = { id: "A", height: 20 };
+      const { list } = createTopRenderer(
+        [itemA, { id: "B", height: 10 }],
+        draws,
+      );
+      list.render();
+      draws.length = 0;
+
+      list.remove("A", { duration: 100 });
+      list.append([itemA]);
+
+      expect(Array.from(list, (item) => item.id)).toEqual(["B", "A"]);
+      expect(list.get("A")).toBe(itemA);
+      expect(list.indexOfKey("A")).toBe(1);
+
+      now.current = 50;
+      const frame = list.render();
+      expect(draws.map((draw) => draw.id)).toEqual(["B", "A"]);
+      expect(readDrawY(draws, "B")).toBeCloseTo(0);
+      expect(readDrawY(draws, "A")).toBeCloseTo(10);
+      expect(draws.find((draw) => draw.id === "A")?.alpha).toBeCloseTo(1);
+      expect(frame.needsRender).toBe(false);
+    } finally {
+      restoreNow();
+    }
+  });
+
+  test("the last item exits visibly before feedback becomes empty and non-interactive", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const draws: DrawProbe[] = [];
+      const hits: string[] = [];
+      const { list } = createTopRenderer(
+        [{ id: "A", height: 20, hit: true }],
+        draws,
+        hits,
+      );
+      list.render();
+      draws.length = 0;
+
+      list.remove("A", { duration: 100 });
+      expect(list.length).toBe(0);
+      expect(Array.from(list)).toEqual([]);
+      expect(list.at(0)).toBeUndefined();
+      expect(list.hitTest({ x: 10, y: 5, type: "click" })).toBe(false);
+
+      const frameAtStart = list.render();
+      expect(draws.map((draw) => draw.id)).toEqual(["A"]);
+      expect(draws[0]?.alpha).toBeCloseTo(1);
+      expect(frameAtStart.needsRender).toBe(true);
+      expect(frameAtStart.first).toBeUndefined();
+      expect(frameAtStart.last).toBeUndefined();
+      expect(frameAtStart.start).toBeUndefined();
+      expect(frameAtStart.end).toBeUndefined();
+      expect(frameAtStart.canFollowTop).toBe(false);
+      expect(frameAtStart.canFollowBottom).toBe(false);
+
+      now.current = 50;
+      draws.length = 0;
+      const frameAtMid = list.render();
+      expect(draws.map((draw) => draw.id)).toEqual(["A"]);
+      expect(draws[0]?.alpha).toBeCloseTo(0.5);
+      expect(list.hitTest({ x: 10, y: 5, type: "click" })).toBe(false);
+      expect(hits).toEqual([]);
+      expect(frameAtMid.first).toBeUndefined();
+      expect(frameAtMid.last).toBeUndefined();
+      expect(frameAtMid.needsRender).toBe(true);
+
+      now.current = 100;
+      draws.length = 0;
+      const frameAtEnd = list.render();
+      expect(draws).toEqual([]);
+      expect(frameAtEnd.needsRender).toBe(false);
+      expect(frameAtEnd.first).toBeUndefined();
+      expect(frameAtEnd.last).toBeUndefined();
+    } finally {
+      restoreNow();
+    }
+  });
+
+  test("configure during an exit clears the ghost without disturbing remaining live items", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const draws: DrawProbe[] = [];
+      const { list } = createTopRenderer(
+        [
+          { id: "A", height: 20 },
+          { id: "B", height: 20 },
+          { id: "C", height: 20 },
+        ],
+        draws,
+      );
+      list.render();
+      list.remove("A", { duration: 100 });
+
+      now.current = 50;
+      draws.length = 0;
+      expect(list.render().needsRender).toBe(true);
+      expect(draws.map((draw) => draw.id)).toContain("A");
+
+      list.configure({ padding: { top: 10 } });
+      draws.length = 0;
+      expect(list.render().needsRender).toBe(true);
+      expect(draws.map((draw) => draw.id)).toContain("A");
+      list.configure({ underflowAlign: "bottom" });
+      expect(Array.from(list, (item) => item.id)).toEqual(["B", "C"]);
+      expect(list.get("A")).toBeUndefined();
+      expect(list.get("B")?.id).toBe("B");
+
+      now.current = 60;
+      draws.length = 0;
+      list.render();
+      expect(draws.map((draw) => draw.id)).toEqual(["B", "C"]);
+      expect(readDrawY(draws, "C")! - readDrawY(draws, "B")!).toBeCloseTo(20);
     } finally {
       restoreNow();
     }

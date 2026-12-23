@@ -11,6 +11,7 @@ import {
   TransitionStore,
   VisibilitySnapshot,
 } from "@src/renderer/virtualized/transition-controller";
+import { resolveTransitionedItem } from "@src/renderer/virtualized/transition-render";
 import type { Box, Context, HitTest, Node } from "@src/types";
 
 type C = CanvasRenderingContext2D;
@@ -356,6 +357,37 @@ describe("transition store lifecycle", () => {
       store.findCompleted(100).map(({ item: completed }) => completed),
     ).toEqual([item]);
     expect(store.size).toBe(1);
+  });
+
+  test("delete exits never hit, including after their animation completes", () => {
+    const item = { id: "exiting" };
+    const store = new TransitionStore<C, Item>();
+    store.set(
+      item,
+      transition("delete", {
+        layers: [layer(1, 0)],
+        height: scalar(20, 0),
+      }),
+    );
+    let hitCalls = 0;
+    const adapter = {
+      renderItem: () => dummyNode,
+      measureNode: (node: Node<C>) => node.measure({} as Context<C>),
+      drawNode: () => false,
+      hittestNode: () => {
+        hitCalls += 1;
+        return true;
+      },
+      graphics: {} as C,
+    };
+
+    for (const now of [50, 100]) {
+      const resolved = resolveTransitionedItem(item, now, store, adapter);
+      expect(resolved.value.hittest({ x: 0, y: 0, type: "click" }, 0)).toBe(
+        false,
+      );
+    }
+    expect(hitCalls).toBe(0);
   });
 
   test("offscreen pruning reports delete ghosts for external settlement and manual removal skips callbacks", () => {

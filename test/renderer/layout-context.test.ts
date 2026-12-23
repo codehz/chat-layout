@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { Fixed, Flex, FlexItem, MultilineText, Place } from "@src/nodes";
-import {
-  BaseRenderer,
-  DebugRenderer,
-  ListRenderer,
-  ListState,
-} from "@src/renderer";
+import { Fixed } from "@src/nodes/box";
+import { Flex, FlexItem } from "@src/nodes/flex";
+import { Place } from "@src/nodes/place";
+import { MultilineText } from "@src/nodes/text";
+import { BaseRenderer, createSurface } from "@src/renderer/base";
+import { createList } from "@src/renderer/virtualized/list";
 import type { Node } from "@src/types";
 import {
   createTextGraphics,
@@ -22,7 +21,7 @@ type C = CanvasRenderingContext2D;
 ensureMockOffscreenCanvas();
 
 describe("layout context", () => {
-  test("DebugRenderer supplies viewport maxWidth to root draw and hittest", () => {
+  test("Surface supplies viewport maxWidth to root draw and hitTest", () => {
     const seen: Array<number | undefined> = [];
     const node: Node<C> = {
       measure(ctx) {
@@ -39,14 +38,14 @@ describe("layout context", () => {
       },
     };
 
-    const renderer = new DebugRenderer(createTextGraphics(180, 100), {});
-    renderer.draw(node);
-    renderer.hittest(node, { x: 0, y: 0, type: "click" });
+    const surface = createSurface(createTextGraphics(180, 100));
+    surface.render(node);
+    surface.hitTest(node, { x: 0, y: 0, type: "click" });
 
     expect(seen).toEqual([180, 180, 180]);
   });
 
-  test("DebugRenderer measures layout nodes before root draw and hittest", () => {
+  test("Surface measures layout nodes before root draw and hitTest", () => {
     const drawXs: number[] = [];
     const hitXs: number[] = [];
     const leaf: Node<C> = {
@@ -64,24 +63,22 @@ describe("layout context", () => {
     };
 
     const node = new Place<C>(leaf, { align: "end" });
-    const renderer = new DebugRenderer(createTextGraphics(100, 100), {});
+    const surface = createSurface(createTextGraphics(100, 100));
 
-    renderer.draw(node);
+    surface.render(node);
     expect(drawXs).toEqual([80]);
 
-    renderer.hittest(node, { x: 90, y: 10, type: "click" });
+    surface.hitTest(node, { x: 90, y: 10, type: "click" });
     expect(hitXs).toEqual([10]);
   });
 
-  test("virtualized renderers measure items with viewport maxWidth", () => {
+  test("virtualized lists measure items with viewport maxWidth", () => {
     const topWidths: Array<number | undefined> = [];
     const bottomWidths: Array<number | undefined> = [];
-    const topList = new ListState<number>();
-    topList.push(1);
-
-    const topRenderer = new ListRenderer(createTextGraphics(180, 100), {
+    const topList = createList(createTextGraphics(180, 100), {
       anchorMode: "top",
-      list: topList,
+      items: [1],
+      key: (item: number) => item,
       renderItem: () => ({
         measure(ctx) {
           topWidths.push(ctx.constraints?.maxWidth);
@@ -96,11 +93,10 @@ describe("layout context", () => {
       }),
     });
 
-    const bottomList = new ListState<number>();
-    bottomList.push(1);
-    const bottomRenderer = new ListRenderer(createTextGraphics(220, 100), {
+    const bottomList = createList(createTextGraphics(220, 100), {
       anchorMode: "bottom",
-      list: bottomList,
+      items: [1],
+      key: (item: number) => item,
       renderItem: () => ({
         measure(ctx) {
           bottomWidths.push(ctx.constraints?.maxWidth);
@@ -115,8 +111,8 @@ describe("layout context", () => {
       }),
     });
 
-    topRenderer.render();
-    bottomRenderer.render();
+    topList.render();
+    bottomList.render();
 
     expect(topWidths).toContain(180);
     expect(bottomWidths).toContain(220);

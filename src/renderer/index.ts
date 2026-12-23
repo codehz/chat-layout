@@ -1,17 +1,18 @@
-export { BaseRenderer, DebugRenderer } from "./base";
-export { ListState } from "./list-state";
+export { createSurface, type Surface } from "./base";
 export type {
-  DeleteListItemAnimationOptions,
-  InsertListItemsAnimationOptions,
-  PushListItemsAnimationOptions,
-  ScrollToOptions,
-  UnshiftListItemsAnimationOptions,
-  UpdateListItemAnimationOptions,
+  ListKey,
+  Motion,
+  InsertOptions,
+  ScrollTarget,
+  ScrollOptions,
 } from "./list-state";
-export { memoRenderItem, memoRenderItemBy } from "./memo";
-export { VirtualizedRenderer } from "./virtualized/base";
-export { ListRenderer } from "./virtualized/list";
-export type { ListRendererOptions } from "./virtualized/list";
+export {
+  createList,
+  type ListConfig,
+  type ListFrame,
+  type ListOptions,
+  type ListView,
+} from "./virtualized/list";
 export type {
   ListAnchorMode,
   ListLayoutOptions,
