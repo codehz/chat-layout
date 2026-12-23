@@ -20,6 +20,7 @@ describe("virtualized visible window", () => {
   test("collapsed runs at flush edges count towards auto-follow", () => {
     const list = new ListState([0, 0, 40, 60, 0, 0]);
     const renderer = createListRenderer(100, {
+      anchorMode: "top",
       list,
       renderItem: (height) => createNode(height),
     });
@@ -34,6 +35,7 @@ describe("virtualized visible window", () => {
   test("a prepend cannot hide a manual scroll during a jump", () => {
     const list = new ListState([40, 40, 40, 40, 40]);
     const renderer = createListRenderer(80, {
+      anchorMode: "top",
       list,
       renderItem: (height) => createNode(height),
     });
