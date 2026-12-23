@@ -7,15 +7,15 @@ import {
 } from "./anchor-model";
 import { VirtualizedRenderer } from "./base";
 import {
-  normalizeListPadding,
-  normalizeVisibleState,
-  resolveListLayoutOptions,
-  resolveListViewport,
-  resolveVisibleWindow,
   type ListLayoutOptions,
   type ListPadding,
   type NormalizedListState,
+  normalizeListPadding,
+  normalizeVisibleState,
   type ResolvedListLayoutOptions,
+  resolveListLayoutOptions,
+  resolveListViewport,
+  resolveVisibleWindow,
   type VisibleListState,
 } from "./solver";
 

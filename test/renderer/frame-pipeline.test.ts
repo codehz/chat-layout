@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { ListState } from "../../src/renderer/list-state";
 import { VirtualizedRenderer } from "../../src/renderer/virtualized/base";
 import {
-  normalizeVisibleState,
   type NormalizedListState,
+  normalizeVisibleState,
   type ResolvedListLayoutOptions,
   type VisibleListState,
   type VisibleWindowResult,

@@ -1,16 +1,16 @@
 import {
+  type Context,
   DebugRenderer,
+  type DynValue,
   Flex,
+  type HitTest,
+  type InlineSpan,
   MultilineText,
+  type Node,
   PaddingBox,
   Place,
   Text,
   Wrapper,
-  type Context,
-  type DynValue,
-  type HitTest,
-  type InlineSpan,
-  type Node,
 } from "..";
 
 type C = CanvasRenderingContext2D;

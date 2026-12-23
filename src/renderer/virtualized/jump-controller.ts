@@ -36,11 +36,7 @@ type BoundaryFollowChange<T extends {}> = {
 };
 
 type AutoFollowRecomputeReason =
-  | "init"
-  | "manual-scroll"
-  | "viewport-width-change"
-  | "reset"
-  | "set";
+  "init" | "manual-scroll" | "viewport-width-change" | "reset" | "set";
 
 type AutoFollowSetReason =
   | "boundary-insert-narrow"

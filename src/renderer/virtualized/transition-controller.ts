@@ -13,8 +13,8 @@ import type {
 } from "./transition-runtime";
 import { VisibilitySnapshot } from "./transition-snapshot";
 import {
-  TransitionStore,
   type StoredTransitionEntry,
+  TransitionStore,
 } from "./transition-store";
 import { getNow, sameState } from "./virtualized-animation";
 import type {

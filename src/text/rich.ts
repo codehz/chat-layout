@@ -10,9 +10,9 @@ import type {
 } from "../types";
 import {
   ELLIPSIS_GLYPH,
-  MIN_CONTENT_WIDTH_EPSILON,
   measureEllipsisWidth,
   measureFontShift,
+  MIN_CONTENT_WIDTH_EPSILON,
   normalizeMaxLines,
   resolveEllipsisSelection,
 } from "./core";
@@ -23,16 +23,16 @@ import {
   forEachAtomInRange,
   getPreparedLineStart,
   getRichPreparedKey,
+  type InlineAtom,
   layoutNextPreparedLine,
   materializePreparedLineText,
   measureAtomsWidth,
   measurePreparedLineStats,
   measurePreparedMinContentWidth,
-  readPreparedInlineLayout,
-  walkPreparedLineRanges,
-  type InlineAtom,
   type PreparedInlineLayout,
   type PreparedInlineLineRange,
+  readPreparedInlineLayout,
+  walkPreparedLineRanges,
 } from "./inline-engine";
 
 export interface RichFragmentLayout {

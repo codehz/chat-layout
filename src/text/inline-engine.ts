@@ -11,8 +11,7 @@ const PREPARED_INLINE_CACHE_CAPACITY = 512;
 const PREPARED_LINE_STATS_CACHE_CAPACITY = 16;
 
 type MeasureContext =
-  | CanvasRenderingContext2D
-  | OffscreenCanvasRenderingContext2D;
+  CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 type SourceItem = {
   text: string;

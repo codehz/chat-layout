@@ -1,6 +1,7 @@
-import { $ } from "bun";
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+
+import { $ } from "bun";
 
 const sourceModuleFilePattern = /\.[cm]?[jt]sx?$/;
 

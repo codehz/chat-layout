@@ -1,6 +1,6 @@
 import {
-  initRenderFeedback,
   type HitTest,
+  initRenderFeedback,
   type Node,
   type RenderFeedback,
 } from "../../types";
@@ -9,16 +9,16 @@ import {
   drainInternalListScrollCommands,
   drainInternalListStateChanges,
   finalizeInternalListDelete,
+  type InternalListStateChangeSnapshot,
+  type ListScrollCommand,
   ListState,
+  type ListStateChange,
   readInternalListScrollCommandTime,
   readInternalListStateChangeSnapshot,
   readInternalListStateChangeTime,
   readListScrollMutation,
-  writeInternalListScrollState,
-  type InternalListStateChangeSnapshot,
-  type ListScrollCommand,
-  type ListStateChange,
   type ScrollToOptions,
+  writeInternalListScrollState,
 } from "../list-state";
 import { prepareFrameSession } from "./frame-session";
 import { JumpController } from "./jump-controller";
@@ -65,8 +65,7 @@ export abstract class VirtualizedRenderer<
   #jumpController: JumpController<T>;
   #transitionController = new TransitionController<C, T>();
   #listStateOverride:
-    | (InternalListStateChangeSnapshot<T> & { items: T[] })
-    | undefined;
+    (InternalListStateChangeSnapshot<T> & { items: T[] }) | undefined;
 
   constructor(
     graphics: C,

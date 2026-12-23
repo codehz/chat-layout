@@ -6,10 +6,10 @@ import {
   analyzeLineForJustify,
   computeJustifySpacing,
   isJustifySupported,
+  type JustifyLineInfo,
   resetJustifySupportedCache,
   resolveJustifyMode,
   shouldJustifyLine,
-  type JustifyLineInfo,
 } from "../../src/text/justify";
 import { readPreparedText } from "../../src/text/plain-core";
 import type { InlineSpan } from "../../src/types";

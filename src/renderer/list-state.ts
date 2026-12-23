@@ -93,8 +93,7 @@ type ListScrollToBoundaryCommand = {
 };
 
 export type ListScrollCommand =
-  | ListScrollToIndexCommand
-  | ListScrollToBoundaryCommand;
+  ListScrollToIndexCommand | ListScrollToBoundaryCommand;
 
 export type ListScrollMutationSource = "external" | "internal";
 

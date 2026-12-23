@@ -410,14 +410,12 @@ export function computeFlexLayout<C extends CanvasRenderingContext2D>(
 
     for (const child of orderedChildren) {
       const measurement = measurements.get(child)!;
-      if (
-        !(
-          measurement.grow > 0 &&
-          finiteMain &&
-          remainingMain != null &&
-          totalGrow > 0
-        )
-      ) {
+      if (!(
+        measurement.grow > 0 &&
+        finiteMain &&
+        remainingMain != null &&
+        totalGrow > 0
+      )) {
         measurement.measured = measurement.basisMeasured;
         measurement.initialConstraints = measurement.basisConstraints;
         measurement.finalConstraints = finiteMain

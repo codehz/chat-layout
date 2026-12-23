@@ -93,8 +93,7 @@ const unshiftAnimationOptionsTypecheck: UnshiftListItemsAnimationOptions = {
   duration: 180,
 };
 const invalidPushAnimationOptionsTypecheck:
-  | PushListItemsAnimationOptions
-  | undefined =
+  PushListItemsAnimationOptions | undefined =
   // @ts-expect-error fade was removed from insert animations
   { duration: 180, fade: false };
 const scrollToOptionsTypecheck: ScrollToOptions = {

@@ -6,9 +6,9 @@ import {
   createBottomTrackedRenderer as createBottomRenderer,
   createFeedback,
   createTopTrackedRenderer as createTopRenderer,
+  type DrawProbe,
   expectFiniteFeedback,
   readDrawY,
-  type DrawProbe,
   type VirtualizedProbeItem,
 } from "../helpers/virtualized-fixtures";
 

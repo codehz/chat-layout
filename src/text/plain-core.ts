@@ -6,15 +6,15 @@ import type {
 } from "../types";
 import {
   createPlainSourceItems,
-  getPreparedUnits as getInlinePreparedUnits,
   getPlainPreparedKey,
   getPreparedLineStart,
+  getPreparedUnits as getInlinePreparedUnits,
   joinPreparedUnitText,
   layoutNextPreparedLine,
   materializePreparedLineText,
   measurePreparedMinContentWidth as measureInlinePreparedMinContentWidth,
-  readPreparedInlineLayout,
   type PreparedInlineLayout,
+  readPreparedInlineLayout,
 } from "./inline-engine";
 
 export const PREPARED_TEXT_CACHE_CAPACITY = 512;

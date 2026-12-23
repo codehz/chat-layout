@@ -8,9 +8,9 @@ import type {
 } from "../types";
 import {
   ELLIPSIS_GLYPH,
-  MIN_CONTENT_WIDTH_EPSILON,
   measureEllipsisWidth,
   measureFontShift,
+  MIN_CONTENT_WIDTH_EPSILON,
   normalizeMaxLines,
   resolveEllipsisSelection,
 } from "./core";
@@ -18,18 +18,18 @@ import {
   flattenPreparedLineAtoms,
   forEachAtomFromCursorToEnd,
   getPreparedLineStart,
+  type InlineAtom,
   layoutNextPreparedLine,
   materializePreparedLineText,
   measurePreparedLineStats,
   measurePreparedNaturalWidth,
-  walkPreparedLineRanges,
-  type InlineAtom,
   type PreparedInlineLineRange,
+  walkPreparedLineRanges,
 } from "./inline-engine";
 import {
   measurePreparedMinContentWidth,
-  readPreparedText,
   type PreparedTextWithSegments,
+  readPreparedText,
 } from "./plain-core";
 
 export interface TextLayout {
