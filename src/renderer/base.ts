@@ -1,3 +1,8 @@
+import { ComponentRuntime } from "../internal/component-runtime";
+import {
+  enterComponentGuard,
+  leaveComponentGuard,
+} from "../internal/component-state";
 import {
   forEachNodeAncestor,
   getNodeRevision,
@@ -12,6 +17,7 @@ import type {
   Node,
   RendererOptions,
 } from "../types";
+import { getNow } from "./virtualized/virtualized-animation";
 
 const MAX_CONSTRAINT_VARIANTS = 8;
 
@@ -112,8 +118,9 @@ class NodeCache<
   }
 }
 
-type RendererContext<C extends CanvasRenderingContext2D> = Context<C> &
-  LayoutCacheAccess<C> &
+type RendererContext<C extends CanvasRenderingContext2D> = Context<C> & {
+  components: ComponentRuntime<C>;
+} & LayoutCacheAccess<C> &
   TextLayoutCacheAccess<C>;
 
 function constraintKey(constraints: LayoutConstraints | undefined): string {
@@ -131,6 +138,10 @@ export class BaseRenderer<
   /** Canvas rendering context used by this renderer. */
   graphics: C;
   #ctx: RendererContext<C>;
+  protected readonly components = new ComponentRuntime<C>(() =>
+    this.requestComponentRender(),
+  );
+  protected requestComponentRender(): void {}
   #constraints: LayoutConstraints | undefined;
   #rootConstraints: Readonly<LayoutConstraints> | undefined;
   #rootConstraintsWidth: number | undefined;
@@ -155,6 +166,7 @@ export class BaseRenderer<
     this.graphics.textRendering = "optimizeLegibility";
     const self = this;
     this.#ctx = {
+      components: this.components,
       graphics: this.graphics,
       get constraints() {
         return self.#constraints;
@@ -323,11 +335,13 @@ export class BaseRenderer<
     if (cached != null) return cached;
     const previous = this.#constraints;
     this.#constraints = constraints;
+    enterComponentGuard();
     try {
       const result = node.measure(this.#ctx);
       this.#cache.set(node, key, result);
       return result;
     } finally {
+      leaveComponentGuard();
       this.#constraints = previous;
     }
   }
@@ -341,9 +355,11 @@ export class BaseRenderer<
     }
     const previous = this.#constraints;
     this.#constraints = constraints;
+    enterComponentGuard();
     try {
       return node.measureMinContent(this.#ctx);
     } finally {
+      leaveComponentGuard();
       this.#constraints = previous;
     }
   }
@@ -359,9 +375,11 @@ export class BaseRenderer<
   ): boolean {
     const previous = this.#constraints;
     this.#constraints = constraints;
+    enterComponentGuard();
     try {
       return node.draw(this.#ctx, x, y);
     } finally {
+      leaveComponentGuard();
       this.#constraints = previous;
     }
   }
@@ -389,7 +407,18 @@ export class BaseRenderer<
  */
 export class DebugRenderer<
   C extends CanvasRenderingContext2D,
-> extends BaseRenderer<C> {
+> extends BaseRenderer<C, SurfaceOptions> {
+  #dirty = false;
+  protected override requestComponentRender() {
+    if (this.#dirty) return;
+    this.#dirty = true;
+    try {
+      this.options.requestRender?.();
+    } catch (error) {
+      this.#dirty = false;
+      throw error;
+    }
+  }
   /**
    * Clears the viewport and draws the provided root node.
    */
@@ -397,24 +426,40 @@ export class DebugRenderer<
     node: Node<C>,
     constraints: LayoutConstraints = this.getRootConstraints(),
   ) {
+    this.components.beginPass(getNow());
     return this.measureNode(node, constraints);
   }
   invalidate(node: Node<C>) {
     this.invalidateNode(node);
   }
   render(node: Node<C>): boolean {
-    const { clientWidth: viewportWidth, clientHeight: viewportHeight } =
-      this.graphics.canvas;
-    this.graphics.clearRect(0, 0, viewportWidth, viewportHeight);
-    return this.drawRootNode(node);
+    this.#dirty = false;
+    this.components.beginPass(getNow());
+    this.components.beginDraw();
+    let success = false;
+    try {
+      const { clientWidth: viewportWidth, clientHeight: viewportHeight } =
+        this.graphics.canvas;
+      this.graphics.clearRect(0, 0, viewportWidth, viewportHeight);
+      const result = this.drawRootNode(node);
+      success = true;
+      return result;
+    } finally {
+      this.components.endDraw(success);
+    }
   }
 
   /**
    * Hit-tests the provided root node using viewport-relative coordinates.
    */
   hitTest(node: Node<C>, test: HitTest): boolean {
+    this.components.beginPass(getNow());
     return this.hittestRootNode(node, test);
   }
+}
+
+export interface SurfaceOptions {
+  requestRender?: () => void;
 }
 
 export interface Surface<
@@ -427,6 +472,6 @@ export interface Surface<
 }
 export function createSurface<
   C extends CanvasRenderingContext2D = CanvasRenderingContext2D,
->(graphics: C): Surface<C> {
-  return new DebugRenderer(graphics, {});
+>(graphics: C, options: SurfaceOptions = {}): Surface<C> {
+  return new DebugRenderer(graphics, options);
 }

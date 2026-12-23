@@ -122,9 +122,22 @@ export abstract class VirtualizedRenderer<
   }
   /** Renders the current visible window. */
   render(feedback?: RenderFeedback): boolean {
+    const now = getNow();
+    this.beginMutation(now);
+    this.components.beginDraw();
+    let success = false;
+    try {
+      const result = this.#renderFrame(now, feedback);
+      success = true;
+      return result;
+    } finally {
+      this.components.endDraw(success);
+    }
+  }
+
+  #renderFrame(now: number, feedback?: RenderFeedback): boolean {
     this.#jumpController.noteViewportWidth(this.graphics.canvas.clientWidth);
     this.#jumpController.beforeFrame();
-    const now = (this.#now = getNow());
     const keepAnimating = this._prepareRender(now);
     const { clientWidth: viewportWidth, clientHeight: viewportHeight } =
       this.graphics.canvas;
@@ -150,9 +163,10 @@ export abstract class VirtualizedRenderer<
 
   /** Hit-tests the current visible window. */
   hittest(test: HitTest): boolean {
+    const now = getNow();
+    this.beginMutation(now);
     this.#jumpController.noteViewportWidth(this.graphics.canvas.clientWidth);
     this.#jumpController.beforeFrame();
-    const now = (this.#now = getNow());
     this.#transitionController.settle(now, this.#lifecycle);
     const { frame } = this.#prepareVisibleFrame(now);
     return this._hittestVisibleWindow(frame.solution.window, test);
@@ -530,6 +544,7 @@ export abstract class VirtualizedRenderer<
   }
   beginMutation(now: number) {
     this.#now = now;
+    this.components.beginPass(now);
   }
   readonly cancelExit = (item: T) => {
     try {

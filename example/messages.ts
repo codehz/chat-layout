@@ -1,9 +1,16 @@
 import {
+  type Box,
   box,
   column,
+  component,
+  type ComponentState,
+  type Context,
+  createComponentState,
+  custom,
   flexItem,
   type HitTest,
   type InlineSpan,
+  type MultilineTextOptions,
   type Node,
   paragraph,
   place,
@@ -21,6 +28,23 @@ export interface Message {
   content: Content;
   quote?: Content;
   recalled?: boolean;
+}
+
+interface MessageUI {
+  liked: ComponentState<boolean>;
+  expanded: ComponentState<boolean>;
+}
+const states = new WeakMap<Message, MessageUI>();
+function messageUI(item: Message): MessageUI {
+  let ui = states.get(item);
+  if (!ui) {
+    ui = {
+      liked: createComponentState<boolean>(false, Number),
+      expanded: createComponentState<boolean>(false, Number),
+    };
+    states.set(item, ui);
+  }
+  return ui;
 }
 
 const rich: Content = [
@@ -56,10 +80,128 @@ export function samples(count: number, first = 1): Message[] {
   }));
 }
 export function toggleRecall(item: Message): Message {
-  return { ...item, recalled: !item.recalled };
+  const next = { ...item, recalled: !item.recalled };
+  const ui = states.get(item);
+  if (ui) states.set(next, ui);
+  return next;
+}
+
+function expandableBody(
+  content: Content,
+  style: MultilineTextOptions<C>,
+  state: ComponentState<boolean>,
+  animated?: () => boolean,
+): Node<C> {
+  type BodyBox = Box & {
+    body: Node<C>;
+    visibleHeight: number;
+    button: Node<C>;
+    buttonWidth: number;
+  };
+  let body: Node<C> | undefined;
+  return component({
+    state,
+    animation: "layout",
+    build(scope) {
+      if (body) return body;
+      const full = paragraph(content, { ...style, maxLines: undefined });
+      const short = paragraph(content, { ...style, overflow: "ellipsis" });
+      const limit = Math.max(1, Math.trunc(style.maxLines!)) * style.lineHeight;
+      const control = (label: string) =>
+        box(
+          text(label, {
+            font: "13px system-ui",
+            lineHeight: 18,
+            color: "#087f76",
+          }),
+          {
+            padding: { left: 4, right: 4, top: 4, bottom: 4 },
+            onHit(test) {
+              if (test.type !== "click") return false;
+              scope.set(!scope.value, { duration: animated?.() ? 220 : 0 });
+              return true;
+            },
+          },
+        );
+      const expand = control("展开"),
+        collapse = control("收起");
+      function measure(ctx: Context<C>): Box | BodyBox {
+        const constraints = ctx.constraints;
+        const width = constraints?.maxWidth;
+        const size = ctx.measureNode(full, constraints);
+        if (
+          !width ||
+          width <= 0 ||
+          !Number.isFinite(width) ||
+          size.height <= limit
+        )
+          return size;
+        const summary = ctx.measureNode(short, constraints);
+        const button = scope.value ? collapse : expand;
+        const buttonSize = ctx.measureNode(button, constraints);
+        const visibleHeight =
+          summary.height + (size.height - summary.height) * scope.sample;
+        return {
+          width,
+          height: visibleHeight + 4 + buttonSize.height,
+          visibleHeight,
+          body: scope.sample === 0 ? short : full,
+          button,
+          buttonWidth: buttonSize.width,
+        };
+      }
+      return (body = custom({
+        children: [full, short, expand, collapse],
+        measure,
+        minContent(ctx) {
+          const size = measure(ctx);
+          return "button" in size
+            ? size
+            : ctx.measureMinContentNode(full, ctx.constraints);
+        },
+        paint(ctx, x, y, size) {
+          if (!("button" in size))
+            return ctx.drawNode(full, x, y, ctx.constraints);
+          const layout = size as Readonly<BodyBox>;
+          const active = ctx.with((g) => {
+            g.beginPath();
+            g.rect(x, y, size.width, layout.visibleHeight);
+            g.clip();
+            return ctx.drawNode(layout.body, x, y, ctx.constraints);
+          });
+          return (
+            ctx.drawNode(
+              layout.button,
+              x,
+              y + layout.visibleHeight + 4,
+              ctx.constraints,
+            ) || active
+          );
+        },
+        hit(ctx, test, size) {
+          if (!("button" in size)) return false;
+          const { button, buttonWidth, visibleHeight } =
+            size as Readonly<BodyBox>;
+          const top = visibleHeight + 4;
+          return (
+            test.x >= 0 &&
+            test.x < buttonWidth &&
+            test.y >= top &&
+            test.y < size.height &&
+            ctx.hittestNode(
+              button,
+              { ...test, y: test.y - top },
+              ctx.constraints,
+            )
+          );
+        },
+      }));
+    },
+  });
 }
 
 interface RowOptions {
+  animated?: () => boolean;
   onHit?: (test: HitTest) => void;
   hovered?: () => boolean;
   size?: number;
@@ -105,25 +247,66 @@ export function messageRow(item: Message, options: RowOptions = {}): Node<C> {
       ),
     );
   }
-  parts.push(
-    recalled
-      ? text("已撤回 · 点击恢复", {
-          font: "13px system-ui",
-          lineHeight: 18,
-          color: "#64718a",
-          overflow: "ellipsis",
-          ellipsisPosition: "middle",
-        })
-      : paragraph(content, {
-          font: `${size}px system-ui`,
-          lineHeight: size + 8,
-          color: "#192a42",
-          justify,
-          overflowWrap,
-          maxLines,
-          overflow: "ellipsis",
+  if (recalled) {
+    parts.push(
+      text("已撤回 · 点击恢复", {
+        font: "13px system-ui",
+        lineHeight: 18,
+        color: "#64718a",
+        overflow: "ellipsis",
+        ellipsisPosition: "middle",
+      }),
+    );
+  } else {
+    const ui = messageUI(item);
+    const style: MultilineTextOptions<C> = {
+      font: `${size}px system-ui`,
+      lineHeight: size + 8,
+      color: "#192a42",
+      justify,
+      overflowWrap,
+      overflow: "ellipsis",
+    };
+    parts.push(
+      maxLines !== undefined && Number.isFinite(maxLines) && maxLines > 0
+        ? expandableBody(
+            content,
+            { ...style, maxLines },
+            ui.expanded,
+            options.animated,
+          )
+        : paragraph(content, style),
+    );
+    parts.push(
+      flexItem(
+        component({
+          state: ui.liked,
+          build(scope) {
+            return box(
+              text(scope.value ? "赞 1" : "赞 0", {
+                font: "13px system-ui",
+                lineHeight: 18,
+                color: "#192a42",
+              }),
+              {
+                padding: { left: 8, right: 8, top: 4, bottom: 4 },
+                radius: 13,
+                fill: () => `rgba(8,127,118,${0.08 + 0.24 * scope.sample})`,
+                onHit(test) {
+                  if (test.type !== "click") return false;
+                  scope.set(!scope.value, {
+                    duration: options.animated?.() ? 160 : 0,
+                  });
+                  return true;
+                },
+              },
+            );
+          },
         }),
-  );
+        { alignSelf: align },
+      ),
+    );
+  }
   const bubble = box(column(parts, { gap: 6, alignItems: "start" }), {
     padding: { left: 14, right: 14, top: 10, bottom: 10 },
     radius: 13,

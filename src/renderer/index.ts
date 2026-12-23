@@ -1,4 +1,4 @@
-export { createSurface, type Surface } from "./base";
+export { createSurface, type Surface, type SurfaceOptions } from "./base";
 export type {
   ListKey,
   Motion,

@@ -1,6 +1,8 @@
 export {
   box,
   column,
+  component,
+  createComponentState,
   custom,
   fixed,
   flexItem,
@@ -12,6 +14,9 @@ export {
 } from "./nodes";
 export type {
   BoxOptions,
+  ComponentScope,
+  ComponentOptions,
+  ComponentState,
   Insets,
   StackOptions,
   PlaceOptions,
@@ -22,6 +27,7 @@ export type {
 export { createList, createSurface } from "./renderer";
 export type {
   Surface,
+  SurfaceOptions,
   ListKey,
   Motion,
   InsertOptions,

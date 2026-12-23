@@ -49,6 +49,7 @@ function makeRenderItem() {
   return (item: Message) =>
     messageRow(item, {
       ...options,
+      animated: () => animated(),
       hovered: () => hovered === item.id,
       onHit: ({ type }) => {
         hovered = item.id;
@@ -97,7 +98,7 @@ function inspect(frame: ListFrame, item?: Message) {
   const { width, height } = surface.measure(node);
   preview.style.height = `${Math.min(2048, Math.ceil(height))}px`;
   fit(preview);
-  surface.render(node);
+  if (surface.render(node)) requestDraw();
   el("measurement").textContent = `#${item.id} · ${width} × ${height} px`;
 }
 function draw() {

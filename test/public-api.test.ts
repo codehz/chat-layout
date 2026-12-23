@@ -3,6 +3,9 @@ import { describe, expect, test } from "bun:test";
 import type {
   Box,
   BoxOptions,
+  ComponentOptions,
+  ComponentScope,
+  ComponentState,
   Context,
   CrossAxisAlignment,
   DynValue,
@@ -34,6 +37,7 @@ import type {
   ShrinkWrapOptions,
   StackOptions,
   Surface,
+  SurfaceOptions,
   TextAlign,
   TextContent,
   TextEllipsisPosition,
@@ -436,6 +440,26 @@ function expectTypechecks(): void {
   void richMultilineTextNodeTypecheck;
   void inferredCNodeTypecheck;
   const surface: Surface<C> = api.createSurface(createTextGraphics());
+  const options: SurfaceOptions = { requestRender() {} };
+  const state: ComponentState<number> = api.createComponentState(0);
+  const config: ComponentOptions<number, C> = {
+    state,
+    build(scope: ComponentScope<number>) {
+      return api.fixed(scope.value, scope.sample);
+    },
+  };
+  api
+    .createSurface(createTextGraphics(), options)
+    .render(api.component(config));
+  api.component({
+    state,
+    build(scope) {
+      scope.value.toFixed();
+      // @ts-expect-error Only numbers may be written.
+      scope.set("0");
+      return api.custom(nodeSpecTypecheck);
+    },
+  });
   void surface;
   void contextMethodsTypecheck;
   void typedListTypecheck;
@@ -448,6 +472,8 @@ describe("root exports", () => {
     const runtimeExports = [
       "box",
       "column",
+      "component",
+      "createComponentState",
       "createList",
       "createSurface",
       "custom",
@@ -464,6 +490,11 @@ describe("root exports", () => {
     }
 
     const hiddenExports = [
+      "ComponentRuntime",
+      "ComponentNode",
+      "getNow",
+      "readComponentState",
+      "invalidateNodePath",
       "BaseRenderer",
       "DebugRenderer",
       "ListRenderer",

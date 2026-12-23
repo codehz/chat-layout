@@ -19,6 +19,13 @@ function bumpRevision(node: Node<any>): void {
   revisions.set(node, (revisions.get(node) ?? 0) + 1);
 }
 
+export function invalidateNodePath<C extends CanvasRenderingContext2D>(
+  node: Node<C>,
+): void {
+  bumpRevision(node);
+  forEachNodeAncestor(node, bumpRevision);
+}
+
 export function getNodeRevision<C extends CanvasRenderingContext2D>(
   node: Node<C>,
 ): number {

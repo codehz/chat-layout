@@ -89,6 +89,10 @@ class ListRenderer<
   K extends ListKey,
 > extends VirtualizedRenderer<C, T, K> {
   #layout: ResolvedListLayoutOptions;
+  readonly #requestRender: () => void;
+  protected override requestComponentRender() {
+    this.#requestRender();
+  }
 
   constructor(
     graphics: C,
@@ -96,9 +100,11 @@ class ListRenderer<
       list: ListState<T, K>;
       renderItem: (item: T) => Node<C>;
       cacheSize?: number;
+      requestRender: () => void;
     },
   ) {
     super(graphics, options);
+    this.#requestRender = options.requestRender;
     this.#layout = resolveListLayoutOptions(options);
   }
 
@@ -268,6 +274,7 @@ export class ListController<
     this.#requestRender = options.requestRender;
     this.renderer = new ListRenderer(graphics, {
       list: this.model,
+      requestRender: () => this.#markDirty(),
       renderItem: options.renderItem,
       cacheSize: options.cacheSize,
       anchorMode: options.anchorMode,
@@ -407,20 +414,23 @@ export class ListController<
           throw error;
         }
       }
-      if (!this.#dirty) {
-        this.#dirty = true;
-        try {
-          this.#requestRender?.();
-        } catch (error) {
-          this.#dirty = false;
-          this.#completion = undefined;
-          throw error;
-        }
-      }
+      this.#markDirty();
       this.#complete();
       return true;
     } finally {
       this.#phase = previous;
+    }
+  }
+  #markDirty() {
+    if (!this.#dirty) {
+      this.#dirty = true;
+      try {
+        this.#requestRender?.();
+      } catch (error) {
+        this.#dirty = false;
+        this.#completion = undefined;
+        throw error;
+      }
     }
   }
   #complete() {
