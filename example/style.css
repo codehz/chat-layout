@@ -1,0 +1,280 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  font:
+    14px system-ui,
+    sans-serif;
+  color: #172941;
+  background: #eef2f7;
+  accent-color: #087c70;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+header {
+  background: #14243c;
+  color: white;
+}
+header .bar,
+main {
+  width: min(1220px, 95%);
+  margin: auto;
+}
+.bar,
+.line,
+form,
+nav,
+#layout label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bar {
+  height: 64px;
+  padding: 0 20px;
+  border-bottom: 1px solid #e2e7ef;
+}
+header .bar {
+  padding: 0;
+  border: 0;
+}
+strong {
+  font-size: 20px;
+  letter-spacing: -0.6px;
+}
+header span {
+  color: #becde1;
+  border-left: 1px solid #56657a;
+  padding-left: 14px;
+  margin-left: 4px;
+}
+small {
+  font: 13px monospace;
+  color: #71e2ce;
+}
+.bar > :last-child {
+  margin-left: auto;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 364px;
+  gap: 20px;
+  padding: 22px 0;
+}
+section,
+aside {
+  min-width: 0;
+  background: white;
+  border: 1px solid #dce3ec;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 6px 20px #25375008;
+}
+.preview {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  height: max(690px, calc(100dvh - 108px));
+}
+.stage,
+#node {
+  background: #f0f4fa;
+}
+.stage {
+  position: relative;
+  min-height: 0;
+}
+canvas {
+  display: block;
+  width: 100%;
+}
+#chat {
+  position: absolute;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+}
+#empty {
+  position: absolute;
+  inset: 45% 0 auto;
+  text-align: center;
+  color: #596c86;
+  pointer-events: none;
+}
+h1,
+h2 {
+  font-size: 17px;
+}
+h3 {
+  font-size: 14px;
+  margin: 22px 0 12px;
+}
+button,
+select,
+input[type="number"],
+textarea {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #d4dde9;
+  border-radius: 9px;
+  padding: 8px 11px;
+  min-width: 0;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:hover:not(:disabled),
+button[aria-pressed="true"] {
+  color: #067165;
+  background: #e3f8f3;
+  border-color: #99ded1;
+}
+button:disabled {
+  color: #98a3b5;
+  cursor: default;
+}
+.primary {
+  background: #087c70;
+  color: white;
+  border-color: #087c70;
+  padding-inline: 22px;
+}
+form {
+  padding: 14px 18px;
+}
+textarea {
+  flex: 1;
+  resize: vertical;
+  max-height: 110px;
+  line-height: 21px;
+  background: #f8fafc;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 16px 20px;
+  background: #fbfcfe;
+  border-top: 1px solid #e2e7ef;
+  font-size: 12px;
+}
+b {
+  display: block;
+  color: #182f4e;
+  font: 600 15px monospace;
+  margin-top: 5px;
+}
+aside {
+  align-self: start;
+}
+nav {
+  margin: 18px 20px 0;
+  gap: 0;
+  background: #eef2f7;
+  border-radius: 10px;
+  padding: 4px;
+}
+nav button {
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 8px 0;
+}
+nav button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 2px 6px #24345315;
+}
+.pane {
+  padding: 0 20px 20px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.line,
+#layout label {
+  justify-content: space-between;
+  margin-top: 12px;
+}
+.line > *:not(label) {
+  flex: 1;
+}
+#layout select {
+  width: 55%;
+}
+input {
+  vertical-align: middle;
+}
+input[type="range"] {
+  min-width: 0;
+  flex: 1;
+}
+p,
+code,
+.metrics {
+  color: #60718a;
+}
+p,
+footer {
+  font-size: 13px;
+  line-height: 1.7;
+}
+p {
+  margin-top: 14px;
+}
+footer {
+  padding: 12px 20px;
+  color: #076e65;
+  background: #edfaf7;
+}
+pre {
+  padding: 15px;
+  background: #152640;
+  color: #adf4e4;
+  border-radius: 10px;
+  line-height: 1.8;
+}
+#node {
+  margin-bottom: 8px;
+  border-radius: 10px;
+}
+#debug {
+  max-height: 60vh;
+  overflow: auto;
+}
+@media (max-width: 850px) {
+  main {
+    grid-template-columns: 100%;
+    padding: 12px 0;
+    gap: 12px;
+  }
+  .preview {
+    height: max(460px, 65dvh);
+  }
+  #viewport {
+    display: none;
+  }
+  .bar,
+  .metrics,
+  form {
+    padding-inline: 12px;
+  }
+  .bar {
+    height: 54px;
+  }
+  small {
+    display: none;
+  }
+  b {
+    font-size: 13px;
+  }
+  .metrics {
+    padding-block: 10px;
+  }
+}

@@ -51,7 +51,7 @@ const row = new Flex(
 return row;
 ```
 
-See [example/chat.ts](./example/chat.ts) for a full chat example.
+Run `bun run example` to open the [interactive console](http://localhost:3000). Try short and 10,000-message lists, adjust anchoring and typography, and inspect the visible range. Click a row to recall or restore it; right-click to delete it. See [example/chat.ts](./example/chat.ts) for the host loop and [example/messages.ts](./example/messages.ts) for the bubble layout.
 
 ## List insert animation
 

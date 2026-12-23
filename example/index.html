@@ -1,18 +1,174 @@
 <!doctype html>
-<meta charset="UTF-8" />
-<meta http-equiv="X-UA-Compatible" content="IE=edge" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Example</title>
-<style>
-  canvas {
-    display: block;
-    width: 400px;
-    height: 600px;
-    border: solid 2px black;
-  }
-  html,
-  body {
-    overflow: hidden;
-  }
-</style>
-<script type="module" src="./chat.ts"></script>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chat Layout · 演示控制台</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <path fill="#64e5cb" d="M2 4h28v21H13l-8 6v-6H2z" />
+          <path stroke="#16233b" stroke-width="3" d="M8 11h16M8 18h10" /></svg
+        ><strong>Chat Layout</strong><span>演示控制台</span
+        ><small>Canvas 2D</small>
+      </div>
+    </header>
+    <main>
+      <section class="preview">
+        <div class="bar">
+          <h1>对话预览</h1>
+          <code id="viewport"></code
+          ><select id="scene" aria-label="切换场景">
+            <option value="24">日常对话 · 24 条</option>
+            <option value="2">短列表 · 2 条</option>
+            <option value="10000">压力测试 · 10,000 条</option>
+          </select>
+        </div>
+        <div class="stage">
+          <canvas
+            id="chat"
+            tabindex="0"
+            aria-label="消息列表，方向键滚动，Home 和 End 跳转"
+          ></canvas
+          ><span id="empty" hidden>暂无消息，发送一条试试</span>
+        </div>
+        <form id="compose">
+          <textarea
+            id="draft"
+            rows="1"
+            placeholder="输入消息，Shift + Enter 换行"
+            aria-label="消息内容"
+            required
+          ></textarea
+          ><button class="primary">发送</button>
+        </form>
+        <div class="metrics">
+          <span>消息数<b id="total"></b></span
+          ><span>可见索引<b id="range"></b></span
+          ><span>滚动偏移<b id="offset"></b></span
+          ><span>跟随边缘<b id="edges"></b></span>
+        </div>
+      </section>
+      <aside>
+        <div class="bar">
+          <h2>控制面板</h2>
+          <button id="reset">重置场景</button>
+        </div>
+        <nav>
+          <button data-pane="actions" aria-pressed="true">消息操作</button
+          ><button data-pane="layout" aria-pressed="false">布局排版</button
+          ><button data-pane="debug" aria-pressed="false">渲染调试</button>
+        </nav>
+        <div class="pane" id="actions">
+          <h3>列表变更</h3>
+          <div class="grid">
+            <button id="prepend">前插历史</button
+            ><button id="append">追加消息</button
+            ><button id="batch">批量追加 100 条</button
+            ><button id="stream" aria-pressed="false">连续接收</button>
+          </div>
+          <div class="line">
+            <label
+              ><input type="checkbox" id="follow" checked /> 边缘自动跟随</label
+            ><label><input type="checkbox" id="animate" checked /> 动画</label>
+          </div>
+          <h3>滚动定位</h3>
+          <div class="line">
+            <button id="top">顶部</button><button id="middle">中间</button
+            ><button id="bottom">最新</button>
+          </div>
+          <div class="line">
+            <input
+              id="index"
+              type="number"
+              min="0"
+              value="0"
+              aria-label="目标索引，从零开始"
+            /><select id="block" aria-label="定位对齐">
+              <option value="center">居中</option>
+              <option value="start">靠上</option>
+              <option value="end">靠下</option></select
+            ><button id="jump">跳转</button>
+          </div>
+          <h3>单条操作 · <span id="target"></span></h3>
+          <div class="line">
+            <button id="recall">撤回</button><button id="remove">删除</button
+            ><button id="clear">清空列表</button>
+          </div>
+          <p>
+            点击消息撤回或恢复，右键删除。单条操作使用上方索引，索引从 0 开始。
+          </p>
+        </div>
+        <div class="pane" id="layout" hidden>
+          <h3>列表布局</h3>
+          <label
+            >锚点模式<select id="anchor">
+              <option value="bottom">底部</option>
+              <option value="top">顶部</option>
+            </select></label
+          >
+          <label
+            >短列表对齐<select id="underflow">
+              <option value="top">顶部</option>
+              <option value="bottom">底部</option>
+            </select></label
+          >
+          <label
+            >上下内边距<input
+              id="padding"
+              type="range"
+              min="0"
+              max="64"
+              value="12" /><output for="padding"></output
+          ></label>
+          <h3>消息正文</h3>
+          <label
+            >字号<input
+              id="size"
+              type="range"
+              min="12"
+              max="24"
+              value="15" /><output for="size"></output
+          ></label>
+          <label
+            >长词换行<select id="wrap">
+              <option>anywhere</option>
+              <option>break-word</option>
+            </select></label
+          >
+          <label
+            >两端对齐<select id="justify">
+              <option value="off">关闭</option>
+              <option>inter-word</option>
+              <option>inter-character</option>
+            </select></label
+          >
+          <label
+            >最大行数<select id="lines">
+              <option value="0">不限</option>
+              <option value="1">1 行</option>
+              <option value="2">2 行</option>
+            </select></label
+          >
+          <p>切换到短列表查看对齐。引用最多显示两行，超出部分以省略号收起。</p>
+        </div>
+        <div class="pane" id="debug" hidden>
+          <h3>RenderFeedback</h3>
+          <pre id="feedback"></pre>
+          <label><input id="overlay" type="checkbox" /> 标记上下内边距</label>
+          <h3>DebugRenderer · 单条预览</h3>
+          <canvas id="node" aria-label="目标消息节点"></canvas
+          ><code id="measurement"></code>
+          <p>
+            使用消息操作中的目标索引。预览按面板宽度独立测量，可滑动查看长消息。
+          </p>
+        </div>
+        <footer role="status" id="status"></footer>
+      </aside>
+    </main>
+    <script type="module" src="./chat.ts"></script>
+  </body>
+</html>
