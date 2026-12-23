@@ -13,6 +13,25 @@ function readHeight(heights: number[]): (index: number) => number {
 }
 
 describe("anchor model", () => {
+  test("backfill crosses unequal and collapsed rows in pixel space", () => {
+    expect(
+      readAnchorFromState(
+        3,
+        { position: 1, offset: 60 },
+        "top",
+        readHeight([100, 20, 20]),
+      ),
+    ).toBeCloseTo(0.4);
+    expect(
+      readAnchorFromState(
+        4,
+        { position: 1, offset: -60 },
+        "bottom",
+        readHeight([20, 20, 0, 100]),
+      ),
+    ).toBeCloseTo(3.6);
+  });
+
   test("top-anchor read/apply round-trips fractional anchors", () => {
     const heights = [20, 40, 60];
     const state = applyAnchorToState(

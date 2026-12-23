@@ -26,13 +26,16 @@ export function readAnchorFromState(
     return 0;
   }
 
-  const height = readItemHeight(state.position);
-  if (anchorMode === "top") {
-    return height > 0 ? state.position - state.offset / height : state.position;
+  const { position, offset } = state;
+  const bottom = anchorMode === "bottom";
+  if (offset === 0) return bottom ? position + 1 : position;
+  const height = readItemHeight(position);
+  const within = (bottom ? height : 0) - offset;
+  if (height > 0 && within >= 0 && within <= height) {
+    return position + within / height;
   }
-  return height > 0
-    ? state.position + 1 - state.offset / height
-    : state.position + 1;
+  // Backfill or pending scroll can put the viewport edge in another row.
+  return getAnchorAtOffset(itemCount, position, within, readItemHeight);
 }
 
 export function applyAnchorToState(
