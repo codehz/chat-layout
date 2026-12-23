@@ -2,9 +2,10 @@ import type {
   ListAnchorMode,
   ListPadding,
   ListUnderflowAlign,
-} from "../../src/renderer";
-import { ListRenderer, ListState, memoRenderItem } from "../../src/renderer";
-import type { Box, Context, HitTest, Node } from "../../src/types";
+} from "@src/renderer";
+import { ListRenderer, ListState, memoRenderItem } from "@src/renderer";
+import type { Box, Context, HitTest, Node } from "@src/types";
+
 import { createGraphics, mockPerformanceNow } from "./graphics";
 export {
   createFeedback,

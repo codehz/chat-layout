@@ -5,7 +5,7 @@ import {
   drainInternalListStateChanges,
   ListState,
   readInternalListScrollCommandTime,
-} from "../../src/renderer/list-state";
+} from "@src/renderer/list-state";
 
 type Item = {
   id: string;

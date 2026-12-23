@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { writeInternalListScrollState } from "../../src/renderer/list-state";
-import { mockPerformanceNow } from "../helpers/graphics";
+import { writeInternalListScrollState } from "@src/renderer/list-state";
+import { mockPerformanceNow } from "@test/helpers/graphics";
 import {
   createBottomTrackedRenderer as createBottomRenderer,
   createFeedback,
@@ -10,7 +10,7 @@ import {
   expectFiniteFeedback,
   readDrawY,
   type VirtualizedProbeItem,
-} from "../helpers/virtualized-fixtures";
+} from "@test/helpers/virtualized-fixtures";
 
 type Item = VirtualizedProbeItem;
 

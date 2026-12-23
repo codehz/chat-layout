@@ -29,7 +29,8 @@ bun run dist                      # deletes and regenerates dist/
 
 ## Code Conventions & Common Patterns
 
-- Use PascalCase for classes and interfaces, camelCase for functions, and kebab-case for multiword files. Use extensionless relative imports and `import type`. `bunfig.toml` specifies sorted imports, double quotes, semicolons, and trailing commas.
+- Use PascalCase for classes and interfaces, camelCase for functions, and kebab-case for multiword files. Use extensionless imports and `import type`. `bunfig.toml` specifies sorted imports, double quotes, semicolons, and trailing commas.
+- Use relative paths for local imports outside `test/`. In `test/`, use `@src` for the public API, `@src/*` for source modules, and `@test/*` for shared test utilities. Same-directory imports may use `./`.
 - Give each node one parent. Preserve unique object references in `ListState`; use `memoRenderItem` for object identity and `memoRenderItemBy(keyOf, renderItem)` for primitive keys.
 - Match list mutation errors: throw `TypeError` for unsupported item types and `Error` for invalid membership or duplicate references. A hit-test miss returns `false`.
 

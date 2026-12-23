@@ -1,17 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
-import { ListState } from "../../src/renderer/list-state";
-import { VirtualizedRenderer } from "../../src/renderer/virtualized/base";
+import { ListState } from "@src/renderer/list-state";
+import { VirtualizedRenderer } from "@src/renderer/virtualized/base";
 import {
   type NormalizedListState,
   normalizeVisibleState,
   type ResolvedListLayoutOptions,
   type VisibleListState,
   type VisibleWindowResult,
-} from "../../src/renderer/virtualized/solver";
-import type { VirtualizedResolvedItem } from "../../src/renderer/virtualized/virtualized-types";
-import { createGraphics } from "../helpers/graphics";
-import { createHitNode } from "../helpers/renderer-fixtures";
+} from "@src/renderer/virtualized/solver";
+import type { VirtualizedResolvedItem } from "@src/renderer/virtualized/virtualized-types";
+import { createGraphics } from "@test/helpers/graphics";
+import { createHitNode } from "@test/helpers/renderer-fixtures";
 
 type C = CanvasRenderingContext2D;
 

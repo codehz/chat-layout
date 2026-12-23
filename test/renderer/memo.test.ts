@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { memoRenderItem, memoRenderItemBy } from "../../src/renderer";
-import type { Node } from "../../src/types";
-import { createNode } from "../helpers/renderer-fixtures";
+import { memoRenderItem, memoRenderItemBy } from "@src/renderer";
+import type { Node } from "@src/types";
+import { createNode } from "@test/helpers/renderer-fixtures";
 
 type C = CanvasRenderingContext2D;
 

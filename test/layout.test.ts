@@ -10,13 +10,13 @@ import {
   mergeRects,
   offsetRect,
   pointInRect,
-} from "../src/layout";
+} from "@src/layout";
 import type {
   Box,
   ChildLayoutResult,
   FlexLayoutResult,
   Node,
-} from "../src/types";
+} from "@src/types";
 
 type C = CanvasRenderingContext2D;
 

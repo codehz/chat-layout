@@ -3,12 +3,12 @@ import { expect, test } from "bun:test";
 import {
   applyAnchorToState,
   readAnchorFromState,
-} from "../../src/renderer/virtualized/anchor-model";
+} from "@src/renderer/virtualized/anchor-model";
 import {
   resolveListLayoutOptions,
   resolveVisibleWindow,
   type VisibleListState,
-} from "../../src/renderer/virtualized/solver";
+} from "@src/renderer/virtualized/solver";
 
 for (const anchorMode of ["top", "bottom"] as const) {
   for (const underflowAlign of ["top", "bottom"] as const) {

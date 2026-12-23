@@ -3,17 +3,17 @@ import { describe, expect, test } from "bun:test";
 import {
   registerNodeParent,
   unregisterNodeParent,
-} from "../../src/internal/node-registry";
-import { Fixed, Flex, Place } from "../../src/nodes";
-import { BaseRenderer } from "../../src/renderer";
+} from "@src/internal/node-registry";
+import { Fixed, Flex, Place } from "@src/nodes";
+import { BaseRenderer } from "@src/renderer";
 import type {
   Box,
   Context,
   HitTest,
   LayoutConstraints,
   Node,
-} from "../../src/types";
-import { createTextGraphics } from "../helpers/graphics";
+} from "@src/types";
+import { createTextGraphics } from "@test/helpers/graphics";
 
 type C = CanvasRenderingContext2D;
 

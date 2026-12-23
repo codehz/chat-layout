@@ -1,8 +1,8 @@
 import { expect } from "bun:test";
 
-import { Text } from "../../src/nodes";
-import type { ListAnchorMode } from "../../src/renderer";
-import { BaseRenderer, ListState } from "../../src/renderer";
+import { Text } from "@src/nodes";
+import type { ListAnchorMode } from "@src/renderer";
+import { BaseRenderer, ListState } from "@src/renderer";
 import type {
   Box,
   Context,
@@ -10,7 +10,7 @@ import type {
   LayoutConstraints,
   Node,
   RenderFeedback,
-} from "../../src/types";
+} from "@src/types";
 
 type C = CanvasRenderingContext2D;
 

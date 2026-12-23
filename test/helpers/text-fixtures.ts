@@ -1,4 +1,5 @@
-import type { Context } from "../../src/types";
+import type { Context } from "@src/types";
+
 import { ensureMockOffscreenCanvas } from "./graphics";
 
 type C = CanvasRenderingContext2D;

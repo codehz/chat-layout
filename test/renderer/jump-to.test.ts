@@ -1,20 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
-import { ListState, memoRenderItem } from "../../src/renderer";
-import { writeInternalListScrollState } from "../../src/renderer/list-state";
-import type { Box, Context, HitTest, RenderFeedback } from "../../src/types";
-import { mockPerformanceNow } from "../helpers/graphics";
+import { ListState, memoRenderItem } from "@src/renderer";
+import { writeInternalListScrollState } from "@src/renderer/list-state";
+import type { Box, Context, HitTest, RenderFeedback } from "@src/types";
+import { mockPerformanceNow } from "@test/helpers/graphics";
 import {
   createFeedback,
   createNode,
   expectedAnchor,
   readAnchor,
-} from "../helpers/renderer-fixtures";
+} from "@test/helpers/renderer-fixtures";
 import {
   createListRenderer as createRenderer,
   createTrackedItemNode,
   type DrawProbe,
-} from "../helpers/virtualized-fixtures";
+} from "@test/helpers/virtualized-fixtures";
 
 type C = CanvasRenderingContext2D;
 

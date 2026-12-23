@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { resolveListViewport } from "../../src/renderer/virtualized/solver";
+import { resolveListViewport } from "@src/renderer/virtualized/solver";
 import {
   type ActiveItemTransition,
   canAnimateExistingItem,
@@ -10,8 +10,8 @@ import {
   type ScalarAnimation,
   TransitionStore,
   VisibilitySnapshot,
-} from "../../src/renderer/virtualized/transition-controller";
-import type { Box, Context, HitTest, Node } from "../../src/types";
+} from "@src/renderer/virtualized/transition-controller";
+import type { Box, Context, HitTest, Node } from "@src/types";
 
 type C = CanvasRenderingContext2D;
 type Item = { id: string };

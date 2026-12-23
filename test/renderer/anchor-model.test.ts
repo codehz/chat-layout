@@ -6,7 +6,7 @@ import {
   getAnchorAtOffset,
   getTargetAnchorForItem,
   readAnchorFromState,
-} from "../../src/renderer/virtualized/anchor-model";
+} from "@src/renderer/virtualized/anchor-model";
 
 function readHeight(heights: number[]): (index: number) => number {
   return (index) => heights[index] ?? 0;

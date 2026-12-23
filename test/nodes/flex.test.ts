@@ -1,23 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  Fixed,
-  Flex,
-  FlexItem,
-  MultilineText,
-  PaddingBox,
-} from "../../src/nodes";
-import { BaseRenderer } from "../../src/renderer";
-import type {
-  Context,
-  HitTest,
-  LayoutConstraints,
-  Node,
-} from "../../src/types";
+import { Fixed, Flex, FlexItem, MultilineText, PaddingBox } from "@src/nodes";
+import { BaseRenderer } from "@src/renderer";
+import type { Context, HitTest, LayoutConstraints, Node } from "@src/types";
 import {
   createTextGraphics,
   ensureMockOffscreenCanvas,
-} from "../helpers/graphics";
+} from "@test/helpers/graphics";
 
 type C = CanvasRenderingContext2D;
 

@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { forEachAtomInRange } from "../../src/text/inline-ranges";
+import { forEachAtomInRange } from "@src/text/inline-ranges";
 import {
   getPreparedUnits,
   joinUnitText,
   measurePreparedMinContentWidth,
   readPreparedFirstLine,
   readPreparedText,
-} from "../../src/text/plain-core";
-import { createMeasuredContext } from "../helpers/text-fixtures";
+} from "@src/text/plain-core";
+import { createMeasuredContext } from "@test/helpers/text-fixtures";
 
 describe("plain-core helpers", () => {
   test("a range spanning units includes only the requested prefix of the last word", () => {

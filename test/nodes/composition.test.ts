@@ -9,8 +9,8 @@ import {
   Place,
   ShrinkWrap,
   Text,
-} from "../../src/nodes";
-import { BaseRenderer } from "../../src/renderer";
+} from "@src/nodes";
+import { BaseRenderer } from "@src/renderer";
 import type {
   Box,
   Context,
@@ -19,11 +19,11 @@ import type {
   LayoutConstraints,
   Node,
   TextOverflowWrapMode,
-} from "../../src/types";
+} from "@src/types";
 import {
   createTextGraphics as createGraphics,
   ensureMockOffscreenCanvas,
-} from "../helpers/graphics";
+} from "@test/helpers/graphics";
 
 type C = CanvasRenderingContext2D;
 

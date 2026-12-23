@@ -3,11 +3,11 @@ import { describe, expect, test } from "bun:test";
 import type {
   DrawProbe,
   VirtualizedProbeItem,
-} from "../helpers/virtualized-fixtures";
+} from "@test/helpers/virtualized-fixtures";
 import {
   createTopTrackedRenderer,
   withMockedNow,
-} from "../helpers/virtualized-fixtures";
+} from "@test/helpers/virtualized-fixtures";
 
 type Item = VirtualizedProbeItem;
 

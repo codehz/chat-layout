@@ -18,8 +18,8 @@ import type {
   TextWhiteSpaceMode,
   UnshiftListItemsAnimationOptions,
   UpdateListItemAnimationOptions,
-} from "../src/index";
-import * as api from "../src/index";
+} from "@src";
+import * as api from "@src";
 
 type C = CanvasRenderingContext2D;
 

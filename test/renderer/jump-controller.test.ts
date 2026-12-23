@@ -5,13 +5,13 @@ import {
   clampItemIndex,
   getTargetAnchorForItem,
   readAnchorFromState,
-} from "../../src/renderer/virtualized/anchor-model";
-import { JumpController } from "../../src/renderer/virtualized/jump-controller";
+} from "@src/renderer/virtualized/anchor-model";
+import { JumpController } from "@src/renderer/virtualized/jump-controller";
 import {
   buildJumpPath,
   getAnchorAtDistance,
-} from "../../src/renderer/virtualized/virtualized-animation";
-import { mockPerformanceNow } from "../helpers/graphics";
+} from "@src/renderer/virtualized/virtualized-animation";
+import { mockPerformanceNow } from "@test/helpers/graphics";
 
 type State = {
   position?: number;

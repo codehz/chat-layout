@@ -1,18 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
-import { ListState } from "../../src/renderer";
-import type { Box, Context, HitTest, RenderFeedback } from "../../src/types";
+import { ListState } from "@src/renderer";
+import type { Box, Context, HitTest, RenderFeedback } from "@src/types";
 import {
   createHitNode,
   createNode,
   expectFiniteFeedback,
   expectNaNFeedback,
   type ProbeHit,
-} from "../helpers/renderer-fixtures";
+} from "@test/helpers/renderer-fixtures";
 import {
   createFeedback,
   createListRenderer,
-} from "../helpers/virtualized-fixtures";
+} from "@test/helpers/virtualized-fixtures";
 
 type C = CanvasRenderingContext2D;
 

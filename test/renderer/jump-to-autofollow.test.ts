@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { ListState } from "../../src/renderer";
-import { writeInternalListScrollState } from "../../src/renderer/list-state";
-import type { RenderFeedback } from "../../src/types";
-import { mockPerformanceNow } from "../helpers/graphics";
-import { createNode } from "../helpers/renderer-fixtures";
+import { ListState } from "@src/renderer";
+import { writeInternalListScrollState } from "@src/renderer/list-state";
+import type { RenderFeedback } from "@src/types";
+import { mockPerformanceNow } from "@test/helpers/graphics";
+import { createNode } from "@test/helpers/renderer-fixtures";
 import {
   createFeedback,
   createListRenderer as createRenderer,
-} from "../helpers/virtualized-fixtures";
+} from "@test/helpers/virtualized-fixtures";
 
 describe("scrollTo auto-follow", () => {
   test("scrollToBottom arms bottom auto-follow before the first render", () => {

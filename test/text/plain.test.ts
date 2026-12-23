@@ -8,9 +8,9 @@ import {
   measureText,
   measureTextIntrinsic,
   measureTextMinContent,
-} from "../../src/text";
-import type { Context } from "../../src/types";
-import { createMeasuredContext } from "../helpers/text-fixtures";
+} from "@src/text";
+import type { Context } from "@src/types";
+import { createMeasuredContext } from "@test/helpers/text-fixtures";
 
 type C = CanvasRenderingContext2D;
 

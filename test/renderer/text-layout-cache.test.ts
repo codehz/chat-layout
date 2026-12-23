@@ -1,23 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
-import { MultilineText, Text } from "../../src/nodes";
+import { MultilineText, Text } from "@src/nodes";
 import {
   DebugRenderer,
   ListRenderer,
   ListState,
   memoRenderItem,
-} from "../../src/renderer";
-import type {
-  InlineSpan,
-  MultilineTextOptions,
-  TextOptions,
-} from "../../src/types";
+} from "@src/renderer";
+import type { InlineSpan, MultilineTextOptions, TextOptions } from "@src/types";
 import {
   createTextGraphics,
   ensureMockOffscreenCanvas,
   withOffscreenMeasureCounter,
-} from "../helpers/graphics";
-import { ConstraintTestRenderer } from "../helpers/renderer-fixtures";
+} from "@test/helpers/graphics";
+import { ConstraintTestRenderer } from "@test/helpers/renderer-fixtures";
 
 type C = CanvasRenderingContext2D;
 

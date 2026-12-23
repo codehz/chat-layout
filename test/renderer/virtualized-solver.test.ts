@@ -4,7 +4,7 @@ import {
   normalizeVisibleState,
   resolveListLayoutOptions,
   resolveVisibleWindow,
-} from "../../src/renderer/virtualized/solver";
+} from "@src/renderer/virtualized/solver";
 
 describe("virtualized solvers", () => {
   test("an oversized interior row needs no offscreen measurements", () => {

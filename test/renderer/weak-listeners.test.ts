@@ -4,7 +4,7 @@ import {
   emitWeakListeners,
   pruneWeakListenerMap,
   type WeakListenerRecord,
-} from "../../src/renderer/weak-listeners";
+} from "@src/renderer/weak-listeners";
 
 function createFakeRef<T extends object>(initial: T | undefined) {
   let current = initial;

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { resolveListViewport } from "../../src/renderer/virtualized/solver";
+import { resolveListViewport } from "@src/renderer/virtualized/solver";
 import {
   TransitionController,
   type TransitionLifecycleAdapter,
   type TransitionPlanningAdapter,
-} from "../../src/renderer/virtualized/transition-controller";
-import type { Box, Context, HitTest, Node } from "../../src/types";
-import { mockPerformanceNow } from "../helpers/graphics";
+} from "@src/renderer/virtualized/transition-controller";
+import type { Box, Context, HitTest, Node } from "@src/types";
+import { mockPerformanceNow } from "@test/helpers/graphics";
 
 type C = CanvasRenderingContext2D;
 type Item = { id: string; height: number };
