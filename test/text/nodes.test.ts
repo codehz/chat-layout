@@ -12,6 +12,38 @@ import {
 type C = CanvasRenderingContext2D;
 
 describe("text nodes", () => {
+  for (const physicalAlign of ["center", "right"] as const) {
+    test(`rich text aligns the entire line at ${physicalAlign}`, () => {
+      const draws: RecordedDraw[] = [];
+      const renderer = new ConstraintTestRenderer(
+        createRichRecordingGraphics(draws),
+        {},
+      );
+      const node = new MultilineText<C>(
+        [
+          { text: "longer\nA", color: "red" },
+          { text: "BC", color: "blue" },
+        ],
+        {
+          font: "16px sans-serif",
+          color: "black",
+          lineHeight: 20,
+          whiteSpace: "pre-wrap",
+          physicalAlign,
+        },
+      );
+      renderer.drawNode(node, { maxWidth: 80 });
+      const start = physicalAlign === "center" ? 12 : 24;
+      expect(
+        draws.map(({ text, x, textAlign }) => [text, x, textAlign]),
+      ).toEqual([
+        ["longer", 0, "left"],
+        ["A", start, "left"],
+        ["BC", start + 8, "left"],
+      ]);
+    });
+  }
+
   test("Text nodes draw the ellipsized single-line layout", () => {
     const recordedTexts: string[] = [];
     const renderer = new ConstraintTestRenderer(
