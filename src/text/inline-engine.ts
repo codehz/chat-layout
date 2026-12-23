@@ -351,7 +351,8 @@ export function measurePreparedLineStats(
   prepared: PreparedInlineLayout,
   maxWidth: number,
 ): PreparedInlineStats {
-  const cached = readLruValue(prepared.lineStatsCache, maxWidth);
+  const cache = (prepared.lineStatsCache ??= new Map());
+  const cached = readLruValue(cache, maxWidth);
   if (cached != null) {
     return cached;
   }
@@ -364,7 +365,7 @@ export function measurePreparedLineStats(
     }
   });
   return writeLruValue(
-    prepared.lineStatsCache,
+    cache,
     maxWidth,
     { lineCount, maxLineWidth },
     PREPARED_LINE_STATS_CACHE_CAPACITY,
@@ -382,7 +383,8 @@ export function measurePreparedMinContentWidth(
   prepared: PreparedInlineLayout,
   overflowWrap: TextOverflowWrapMode = "break-word",
 ): number {
-  const cached = prepared.minContentWidthCache.get(overflowWrap);
+  const cache = (prepared.minContentWidthCache ??= new Map());
+  const cached = cache.get(overflowWrap);
   if (cached != null) {
     return cached;
   }
@@ -408,6 +410,6 @@ export function measurePreparedMinContentWidth(
     }
   }
   const resolvedWidth = maxWidth > 0 ? maxWidth : maxAnyWidth;
-  prepared.minContentWidthCache.set(overflowWrap, resolvedWidth);
+  cache.set(overflowWrap, resolvedWidth);
   return resolvedWidth;
 }

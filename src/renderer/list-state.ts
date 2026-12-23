@@ -149,7 +149,7 @@ type TimestampedListScrollCommand = ListScrollCommand & {
 };
 
 export type InternalListStateChangeSnapshot<T extends {}> = {
-  items: readonly T[];
+  items: T[];
   position: number | undefined;
   offset: number;
 };

@@ -173,6 +173,7 @@ Notes:
 
 ## Migration notes
 
+- `memoRenderItem(renderItem)` still uses weak object keys. For long-lived lists, pass `{ maxEntries: 256 }` as the second argument to retain only the most recently used items and nodes. Evicted nodes are rebuilt on demand.
 - Use `memoRenderItemBy(keyOf, renderItem)` when list items are primitives.
 - `memoRenderItemBy()` now uses a bounded LRU cache by default; pass `{ maxEntries: Infinity }` to keep the old unbounded behavior explicitly.
 - `FlexItem` exposes `grow`, `shrink`, and `alignSelf`; `basis` is no longer public.

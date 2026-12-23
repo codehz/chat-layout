@@ -693,45 +693,25 @@ export function layoutRichTextWithOverflow<C extends CanvasRenderingContext2D>(
     maxWidth,
     normalizedMaxLines,
   );
-  if (!overflowed) {
-    const lines = visibleRanges.map((line) =>
-      materializeRichLine(ctx, spans, defaultColor, prepared, line, false),
-    );
-    return {
-      width: measureRichBlockWidth(lines),
-      lines,
-      overflowed: false,
-    };
-  }
-  const visibleLines = visibleRanges.map((line) =>
-    materializeRichLine(ctx, spans, defaultColor, prepared, line, false),
-  );
-  if (overflow !== "ellipsis") {
-    return {
-      width: measureRichBlockWidth(visibleLines),
-      lines: visibleLines,
-      overflowed: true,
-    };
-  }
-
-  const lastVisibleRange = visibleRanges[visibleRanges.length - 1];
-  const ellipsizedLastLine =
-    lastVisibleRange == null
-      ? { width: 0, fragments: [], overflowed: true }
-      : layoutRichEndEllipsisFromCursor(
-          ctx,
-          spans,
-          defaultFont,
-          defaultColor,
-          prepared,
-          lastVisibleRange.start,
-          maxWidth,
-        );
-  const lines = [...visibleLines.slice(0, -1), ellipsizedLastLine];
+  const ellipsize = overflowed && overflow === "ellipsis";
+  const lines = visibleRanges.map((line, index) => {
+    if (ellipsize && index === visibleRanges.length - 1) {
+      return layoutRichEndEllipsisFromCursor(
+        ctx,
+        spans,
+        defaultFont,
+        defaultColor,
+        prepared,
+        line.start,
+        maxWidth,
+      );
+    }
+    return materializeRichLine(ctx, spans, defaultColor, prepared, line, false);
+  });
   return {
     width: measureRichBlockWidth(lines),
     lines,
-    overflowed: true,
+    overflowed,
   };
 }
 

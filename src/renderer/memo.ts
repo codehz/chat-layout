@@ -19,35 +19,51 @@ function normalizeMaxEntries(maxEntries: number | undefined): number {
   return Math.max(0, Math.trunc(maxEntries));
 }
 
+function assertObjectItem(item: unknown): void {
+  if (!isWeakMapKey(item)) {
+    throw new TypeError(
+      "memoRenderItem() only supports object items. Use memoRenderItemBy() for primitive keys.",
+    );
+  }
+}
+
 /**
  * Memoizes `renderItem` by object identity.
+ * By default keys are weak. A finite maxEntries retains only recent items
+ * strongly, allowing offscreen nodes to expire even while items stay live.
  */
 export function memoRenderItem<
   C extends CanvasRenderingContext2D,
   T extends object,
 >(
   renderItem: (item: T) => Node<C>,
+  options?: { maxEntries?: number },
 ): ((item: T) => Node<C>) & { reset: (key: T) => boolean } {
+  if (options?.maxEntries != null && options.maxEntries !== Infinity) {
+    return memoRenderItemBy<C, T, T>(
+      (item) => {
+        assertObjectItem(item);
+        return item;
+      },
+      renderItem,
+      options,
+    );
+  }
   const cache = new WeakMap<object, Node<C>>();
 
   function fn(item: T): Node<C> {
-    if (!isWeakMapKey(item)) {
-      throw new TypeError(
-        "memoRenderItem() only supports object items. Use memoRenderItemBy() for primitive keys.",
-      );
-    }
-    const key = item as unknown as object;
-    const cached = cache.get(key);
+    assertObjectItem(item);
+    const cached = cache.get(item);
     if (cached != null) {
       return cached;
     }
     const result = renderItem(item);
-    cache.set(key, result);
+    cache.set(item, result);
     return result;
   }
 
   return Object.assign(fn, {
-    reset: (key: T) => cache.delete(key as unknown as object),
+    reset: (key: T) => cache.delete(key),
   });
 }
 

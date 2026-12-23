@@ -57,15 +57,17 @@ function buildRenderer() {
     padding: padding(),
     anchorMode: select("anchor") as "top" | "bottom",
     underflowAlign: select("underflow") as "top" | "bottom",
-    renderItem: memoRenderItem((item: Message) =>
-      messageRow(item, {
-        ...options,
-        hovered: () => hovered === item.id,
-        onHit: ({ type }) => {
-          hovered = item.id;
-          if (type !== "hover") mutate(item, type === "auxclick");
-        },
-      }),
+    renderItem: memoRenderItem(
+      (item: Message) =>
+        messageRow(item, {
+          ...options,
+          hovered: () => hovered === item.id,
+          onHit: ({ type }) => {
+            hovered = item.id;
+            if (type !== "hover") mutate(item, type === "auxclick");
+          },
+        }),
+      { maxEntries: 256 },
     ),
   });
   hovered = undefined;

@@ -36,8 +36,8 @@ export type PreparedInlineLayout = {
   chunks: PreparedInlineChunk[];
   whiteSpace: TextWhiteSpaceMode;
   wordBreak: TextWordBreakMode;
-  lineStatsCache: Map<number, PreparedInlineStats>;
-  minContentWidthCache: Map<TextOverflowWrapMode, number>;
+  lineStatsCache?: Map<number, PreparedInlineStats>;
+  minContentWidthCache?: Map<TextOverflowWrapMode, number>;
 };
 
 export type PreparedInlineCursor = {

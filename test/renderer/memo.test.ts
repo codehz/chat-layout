@@ -116,6 +116,22 @@ describe("memoized render items", () => {
     expect(renders).toBe(3);
   });
 
+  test("bounded identity memo evicts live items and respects reset", () => {
+    const render = memoRenderItem<C, { value: number }>(
+      (item) => createNode(item.value),
+      { maxEntries: 2 },
+    );
+    const a = { value: 1 };
+    const b = { value: 1 };
+    const first = render(a);
+    const second = render(b);
+    expect(render(a)).toBe(first);
+    render({ value: 2 });
+    expect(render(b)).not.toBe(second);
+    expect(render.reset(b)).toBe(true);
+    expect(render.reset(b)).toBe(false);
+  });
+
   test("memoRenderItem throws a clear runtime error for primitive items", () => {
     const renderItem = memoRenderItem<C, { value: number }>((item) =>
       createNode(item.value),

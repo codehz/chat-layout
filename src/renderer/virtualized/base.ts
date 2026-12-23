@@ -68,8 +68,7 @@ export abstract class VirtualizedRenderer<
 
   #jumpController: JumpController<T>;
   #transitionController = new TransitionController<C, T>();
-  #listStateOverride:
-    (InternalListStateChangeSnapshot<T> & { items: T[] }) | undefined;
+  #listStateOverride: InternalListStateChangeSnapshot<T> | undefined;
 
   constructor(
     graphics: C,
@@ -547,14 +546,8 @@ export abstract class VirtualizedRenderer<
     now = getNow(),
     snapshot?: InternalListStateChangeSnapshot<T>,
   ): void {
-    this.#listStateOverride =
-      snapshot == null
-        ? undefined
-        : {
-            items: [...snapshot.items],
-            position: snapshot.position,
-            offset: snapshot.offset,
-          };
+    // Each queued change already owns its array. Replay only reads it.
+    this.#listStateOverride = snapshot;
     try {
       const nextChange = this.#jumpController.handleListStateChange(
         change,

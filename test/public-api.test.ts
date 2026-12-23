@@ -127,6 +127,12 @@ describe("root exports", () => {
     expect(api.ListRenderer).toBeDefined();
     expect(api.ListState).toBeDefined();
     expect(api.memoRenderItem).toBeDefined();
+    const bounded = api.memoRenderItem(
+      (item: { size: number }) => new api.Fixed(item.size, item.size),
+      { maxEntries: 0 },
+    );
+    const item = { size: 10 };
+    expect(bounded(item)).not.toBe(bounded(item));
     expect(api.memoRenderItemBy).toBeDefined();
     expect(api.Wrapper).toBeDefined();
     expect(api.PaddingBox).toBeDefined();

@@ -1,3 +1,4 @@
+import { readLruValue, writeLruValue } from "../internal/lru";
 import type { Context, TextEllipsisPosition } from "../types";
 
 export const FONT_SHIFT_PROBE = "M";
@@ -6,16 +7,17 @@ export const INTRINSIC_MAX_WIDTH = Number.POSITIVE_INFINITY;
 export const MIN_CONTENT_WIDTH_EPSILON = 0.001;
 
 let sharedGraphemeSegmenter: Intl.Segmenter | null | undefined;
+const FONT_METRIC_CAPACITY = 64;
 const fontShiftCache = new Map<string, number>();
 const ellipsisWidthCache = new Map<string, number>();
 
-export { readLruValue, writeLruValue } from "../internal/lru";
+export { readLruValue, writeLruValue };
 
 export function measureFontShift<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
 ): number {
   const font = ctx.graphics.font;
-  const cached = fontShiftCache.get(font);
+  const cached = readLruValue(fontShiftCache, font);
   if (cached != null) {
     return cached;
   }
@@ -24,21 +26,19 @@ export function measureFontShift<C extends CanvasRenderingContext2D>(
     fontBoundingBoxDescent: descent = 0,
   } = ctx.graphics.measureText(FONT_SHIFT_PROBE);
   const shift = ascent - descent;
-  fontShiftCache.set(font, shift);
-  return shift;
+  return writeLruValue(fontShiftCache, font, shift, FONT_METRIC_CAPACITY);
 }
 
 export function measureEllipsisWidth<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
 ): number {
   const font = ctx.graphics.font;
-  const cached = ellipsisWidthCache.get(font);
+  const cached = readLruValue(ellipsisWidthCache, font);
   if (cached != null) {
     return cached;
   }
   const width = ctx.graphics.measureText(ELLIPSIS_GLYPH).width;
-  ellipsisWidthCache.set(font, width);
-  return width;
+  return writeLruValue(ellipsisWidthCache, font, width, FONT_METRIC_CAPACITY);
 }
 
 function getGraphemeSegmenter(): Intl.Segmenter | null {

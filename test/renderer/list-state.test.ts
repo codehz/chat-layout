@@ -134,6 +134,13 @@ describe("ListState item identity", () => {
     );
     expect(() => list.push(item)).toThrow("unique object references");
     expect(() => list.unshift(item)).toThrow("unique object references");
+    expect(() => list.pushAll([other, item])).toThrow(
+      "unique object references",
+    );
+    expect(() => list.unshiftAll([other, other])).toThrow(
+      "unique object references",
+    );
+    expect(list.items).toEqual([item]);
   });
 
   test("scroll position and offset are read-only to external callers", () => {

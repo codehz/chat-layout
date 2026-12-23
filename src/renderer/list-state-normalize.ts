@@ -35,17 +35,24 @@ export function assertUniqueItemReferences<T extends {}>(
   items: readonly T[],
   existingItems?: readonly T[],
 ): void {
-  const seen = new Set<T>();
-  if (existingItems != null) {
-    for (const item of existingItems) {
-      if (isObjectIdentityCandidate(item)) seen.add(item);
+  if (items.length <= 1) {
+    const item = items[0];
+    if (isObjectIdentityCandidate(item) && existingItems?.includes(item)) {
+      throw new Error("ListState items must use unique object references.");
     }
+    return;
   }
+  const seen = new Set<T>();
   for (const item of items) {
     if (!isObjectIdentityCandidate(item)) continue;
     if (seen.has(item))
       throw new Error("ListState items must use unique object references.");
     seen.add(item);
+  }
+  if (existingItems == null || seen.size === 0) return;
+  for (const item of existingItems) {
+    if (seen.has(item))
+      throw new Error("ListState items must use unique object references.");
   }
 }
 

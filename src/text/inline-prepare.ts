@@ -27,7 +27,18 @@ type SourceItem = {
 };
 
 let sharedMeasureContext: MeasureContext | null = null;
-const textWidthCache = new Map<string, Map<string, number>>();
+// Separate short keys from runs so unique words cannot evict common glyphs.
+const WIDTH_FONT_CAPACITY = 8;
+const SHORT_WIDTH_CAPACITY = 1024;
+const RUN_WIDTH_CAPACITY = 256;
+const MAX_CACHED_RUN_LENGTH = 128;
+type FontWidths = {
+  font: string;
+  short: Map<string, number>;
+  runs: Map<string, number>;
+};
+const textWidthCache = new Map<string, FontWidths>();
+let lastWidths: FontWidths | undefined;
 const preparedInlineCache = new Map<string, PreparedInlineLayout>();
 
 function getMeasureContext(): MeasureContext {
@@ -53,26 +64,38 @@ function getMeasureContext(): MeasureContext {
   );
 }
 
-function getTextWidthCache(font: string): Map<string, number> {
-  let cache = textWidthCache.get(font);
-  if (cache == null) {
-    cache = new Map<string, number>();
-    textWidthCache.set(font, cache);
+function getTextWidthCache(font: string): FontWidths {
+  if (lastWidths?.font === font) return lastWidths;
+  lastWidths = readLruValue(textWidthCache, font);
+  if (lastWidths == null) {
+    lastWidths = { font, short: new Map(), runs: new Map() };
+    writeLruValue(textWidthCache, font, lastWidths, WIDTH_FONT_CAPACITY);
   }
-  return cache;
+  return lastWidths;
 }
 
 function measureTextWidth(font: string, text: string): number {
-  const cache = getTextWidthCache(font);
-  const cached = cache.get(text);
+  if (text.length > MAX_CACHED_RUN_LENGTH) {
+    const ctx = getMeasureContext();
+    ctx.font = font;
+    return ctx.measureText(text).width;
+  }
+  const widths = getTextWidthCache(font);
+  const short = text.length <= 2;
+  const cache = short ? widths.short : widths.runs;
+  const cached = readLruValue(cache, text);
   if (cached != null) {
     return cached;
   }
   const ctx = getMeasureContext();
   ctx.font = font;
   const width = ctx.measureText(text).width;
-  cache.set(text, width);
-  return width;
+  return writeLruValue(
+    cache,
+    text,
+    width,
+    short ? SHORT_WIDTH_CAPACITY : RUN_WIDTH_CAPACITY,
+  );
 }
 
 function isCollapsibleWhitespace(text: string): boolean {
@@ -343,8 +366,6 @@ function buildPreparedInlineLayout(
     chunks,
     whiteSpace,
     wordBreak,
-    lineStatsCache: new Map(),
-    minContentWidthCache: new Map(),
   };
 }
 
