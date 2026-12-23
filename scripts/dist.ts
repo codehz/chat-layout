@@ -46,19 +46,13 @@ async function copyExampleFiles(
 
 await rm("dist", { recursive: true, force: true });
 
-await $`tsdown`;
+await $`bun build src/index.ts --library --sourcemap --outdir dist`;
 
-for (const file of ["LICENSE", "README.md"]) {
-  await cp(file, `dist/${file}`);
-}
-
+const packageJsonPath = "dist/package.json";
 const packageJson = JSON.parse(
-  await readFile("package.json", "utf-8"),
+  await readFile(packageJsonPath, "utf-8"),
 ) as Record<string, unknown>;
 const packageName = String(packageJson.name ?? basename(process.cwd()));
-delete packageJson.private;
-delete packageJson.scripts;
-delete packageJson.devDependencies;
 
 const version = (
   await $`git describe --tags --always`.text().catch(() => "0.0.0")
@@ -68,19 +62,15 @@ const version = (
   .replace(/^v/, "");
 
 packageJson.version = version;
-packageJson.type = "module";
-packageJson.main = "./index.mjs";
-packageJson.module = "./index.mjs";
-packageJson.types = "./index.d.mts";
-packageJson.exports = {
-  ".": {
-    import: "./index.mjs",
-    types: "./index.d.mts",
-  },
-};
+const files = Array.isArray(packageJson.files)
+  ? packageJson.files.filter(
+      (entry): entry is string => typeof entry === "string",
+    )
+  : [];
+if (!files.includes("example")) {
+  files.push("example");
+}
+packageJson.files = files;
 
-await Bun.write(
-  "dist/package.json",
-  `${JSON.stringify(packageJson, null, 2)}\n`,
-);
+await writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
 await copyExampleFiles("example", "dist/example", packageName);
