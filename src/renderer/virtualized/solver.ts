@@ -226,7 +226,7 @@ export function resolveVisibleWindow<T, V>(
           viewport,
           layout,
           { position, offset },
-          Array.from(resolutionPath),
+          resolutionPath,
           extendVisibleWindowToOuterBounds(
             items,
             { drawList, shift },
@@ -272,7 +272,7 @@ export function resolveVisibleWindow<T, V>(
       viewport,
       layout,
       { position, offset },
-      Array.from(resolutionPath),
+      resolutionPath,
       extendVisibleWindowToOuterBounds(
         items,
         { drawList, shift },
@@ -355,7 +355,7 @@ export function resolveVisibleWindow<T, V>(
     viewport,
     layout,
     { position, offset },
-    Array.from(resolutionPath),
+    resolutionPath,
     extendVisibleWindowToOuterBounds(
       items,
       { drawList, shift },
@@ -370,9 +370,10 @@ function finalizeVisibleWindowResult<T>(
   viewport: ListViewportMetrics,
   layout: ResolvedListLayoutOptions,
   normalizedState: NormalizedListState,
-  resolutionPath: number[],
+  resolvedIndices: ReadonlySet<number>,
   window: VisibleWindow<T>,
 ): VisibleWindowResult<T> {
+  const resolutionPath = Array.from(resolvedIndices);
   const viewportHeight = viewport.contentHeight;
   if (window.drawList.length !== itemCount || itemCount <= 0) {
     return {
@@ -471,12 +472,11 @@ function extendVisibleWindowToOuterBounds<T, V>(
       }
       continue;
     }
+    if (topY <= viewport.outerContentTop && topY < -VIEWPORT_BOUNDARY_EPSILON)
+      break;
     const { value, height, deferred } = resolveItem(items[prevIdx]!, prevIdx);
     const prevY = topY - height;
-    if (
-      topY <= viewport.outerContentTop &&
-      (height > 0 || deferred || topY < -VIEWPORT_BOUNDARY_EPSILON)
-    ) {
+    if (topY <= viewport.outerContentTop && (height > 0 || deferred)) {
       break;
     }
     drawList.push({
@@ -505,13 +505,13 @@ function extendVisibleWindowToOuterBounds<T, V>(
       }
       continue;
     }
-    const { value, height, deferred } = resolveItem(items[nextIdx]!, nextIdx);
     if (
       bottomY >= viewport.outerContentBottom &&
-      (height > 0 ||
-        deferred ||
-        bottomY > viewport.contentHeight + VIEWPORT_BOUNDARY_EPSILON)
-    ) {
+      bottomY > viewport.contentHeight + VIEWPORT_BOUNDARY_EPSILON
+    )
+      break;
+    const { value, height, deferred } = resolveItem(items[nextIdx]!, nextIdx);
+    if (bottomY >= viewport.outerContentBottom && (height > 0 || deferred)) {
       break;
     }
     drawList.push({

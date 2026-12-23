@@ -7,6 +7,17 @@ import {
 } from "../../src/renderer/virtualized/solver";
 
 describe("virtualized solvers", () => {
+  test("resolution tracks rows drawn inside both padding regions", () => {
+    const result = resolveVisibleWindow(
+      [40, 40, 40],
+      { position: 1, offset: 0 },
+      60,
+      (height) => ({ height, value: height }),
+      resolveListLayoutOptions({ padding: { top: 10, bottom: 10 } }),
+    );
+    expect(result.resolutionPath).toEqual([1, 0, 2]);
+  });
+
   test("collapsed rows never commit a negative bottom anchor", () => {
     const layout = resolveListLayoutOptions({ anchorMode: "bottom" });
     const result = resolveVisibleWindow(
