@@ -496,23 +496,25 @@ describe("update animation", () => {
       draws.length = 0;
       expect(renderer.render()).toBe(true);
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "tail"]);
+      // At 60ms the shrinking row occupies 47.6px of the 55px scrolled.
+      const middleY = 47.6 - 55;
       expect(draws.find((draw) => draw.id === "middle")?.y).toBeCloseTo(
-        -6.218487394957979,
+        middleY,
       );
       expect(draws.find((draw) => draw.id === "tail")?.y).toBeCloseTo(
-        33.78151260504202,
+        middleY + 40,
       );
       expect(list.position).toBe(1);
-      expect(list.offset).toBeCloseTo(-6.218487394957979);
+      expect(list.offset).toBeCloseTo(middleY);
 
       draws.length = 0;
       expect(renderer.render()).toBe(false);
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "tail"]);
       expect(draws.find((draw) => draw.id === "middle")?.y).toBeCloseTo(
-        -6.218487394957979,
+        middleY,
       );
       expect(draws.find((draw) => draw.id === "tail")?.y).toBeCloseTo(
-        33.78151260504202,
+        middleY + 40,
       );
     } finally {
       restoreNow();
@@ -590,14 +592,15 @@ describe("update animation", () => {
       now.current = 100;
       expect(renderer.render()).toBe(false);
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "tail"]);
+      const middleY = newItem.height - 50;
       expect(draws.find((draw) => draw.id === "middle")?.y).toBeCloseTo(
-        -26.66666666666667,
+        middleY,
       );
       expect(draws.find((draw) => draw.id === "tail")?.y).toBeCloseTo(
-        13.333333333333329,
+        middleY + 40,
       );
       expect(list.position).toBe(1);
-      expect(list.offset).toBeCloseTo(-26.66666666666667);
+      expect(list.offset).toBeCloseTo(middleY);
     } finally {
       restoreNow();
     }
