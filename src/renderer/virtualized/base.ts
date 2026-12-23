@@ -450,7 +450,6 @@ export abstract class VirtualizedRenderer<
       item,
       now,
       this.#getTransitionRenderAdapter(),
-      this.#getTransitionLifecycleAdapter(),
     );
   }
 

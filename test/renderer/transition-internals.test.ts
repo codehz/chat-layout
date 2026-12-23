@@ -140,7 +140,6 @@ describe("transition eligibility", () => {
         position: 0,
         offset: 0,
         snapshot,
-        hasActiveTransition: false,
         resolveVisibleWindow: resolveVisibleWindow([]),
         readOuterVisibleRange: readVisibleRange,
       }),
@@ -153,7 +152,6 @@ describe("transition eligibility", () => {
         position: 0,
         offset: 0,
         snapshot,
-        hasActiveTransition: false,
         resolveVisibleWindow: resolveVisibleWindow([
           { index: 0, offset: 10, height: 20 },
         ]),
@@ -168,7 +166,6 @@ describe("transition eligibility", () => {
         position: 0,
         offset: 0,
         snapshot,
-        hasActiveTransition: true,
         resolveVisibleWindow: resolveVisibleWindow([]),
         readOuterVisibleRange: readVisibleRange,
       }),
@@ -181,7 +178,6 @@ describe("transition eligibility", () => {
         position: 1,
         offset: 0,
         snapshot,
-        hasActiveTransition: false,
         resolveVisibleWindow: resolveVisibleWindow([
           { index: 1, offset: 15, height: 25 },
         ]),
@@ -196,7 +192,6 @@ describe("transition eligibility", () => {
         position: 1,
         offset: 0,
         snapshot,
-        hasActiveTransition: false,
         resolveVisibleWindow: resolveVisibleWindow([
           { index: 1, offset: 140, height: 25 },
         ]),
@@ -211,7 +206,6 @@ describe("transition eligibility", () => {
         position: 0,
         offset: 0,
         snapshot,
-        hasActiveTransition: true,
         resolveVisibleWindow: resolveVisibleWindow([
           { index: 0, offset: 10, height: 20 },
         ]),

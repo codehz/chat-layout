@@ -1,10 +1,10 @@
 import type { ListStateChange } from "../list-state";
 import type { ListViewportMetrics, VisibleWindow } from "./solver";
+import { handleTransitionStateChange } from "./transition-change";
 import {
   getTransitionedItemHeight,
-  handleTransitionStateChange,
   resolveTransitionedItem,
-} from "./transition-planner";
+} from "./transition-render";
 import type {
   BoundaryInsertDirection,
   TransitionLifecycleAdapter,
@@ -22,13 +22,13 @@ import type {
   VirtualizedResolvedItem,
 } from "./virtualized-types";
 
+export { canAnimateExistingItem } from "./transition-planner";
 export {
-  canAnimateExistingItem,
   drawSampledLayers,
   sampleActiveTransition,
   sampleLayerAnimation,
   sampleScalarAnimation,
-} from "./transition-planner";
+} from "./transition-render";
 export type {
   ActiveItemTransition,
   BoundaryInsertDirection,
@@ -144,9 +144,8 @@ export class TransitionController<
     item: T,
     now: number,
     adapter: TransitionRenderAdapter<C, T>,
-    lifecycle: TransitionLifecycleAdapter<T>,
   ): { value: VirtualizedResolvedItem; height: number } {
-    return resolveTransitionedItem(item, now, this.#store, adapter, lifecycle);
+    return resolveTransitionedItem(item, now, this.#store, adapter);
   }
 
   handleListStateChange(
