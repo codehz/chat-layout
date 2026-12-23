@@ -1,6 +1,14 @@
 /**
  * Mutable list state shared with virtualized renderers.
  */
+import {
+  assertUniqueItemReferences,
+  isObjectIdentityCandidate,
+  normalizeDeleteAnimation,
+  normalizeInsertAnimation,
+  normalizeScrollToOptions,
+  normalizeUpdateAnimation,
+} from "./list-state-normalize";
 export interface UpdateListItemAnimationOptions {
   /** Animation duration in milliseconds. */
   duration?: number;
@@ -223,29 +231,6 @@ export function finalizeInternalListDelete<T extends {}>(
   ](item);
 }
 
-function normalizeScrollToOptions(
-  options: ScrollToOptions | undefined,
-): ScrollToOptions {
-  const normalized: ScrollToOptions = {};
-  if (typeof options?.animated === "boolean") {
-    normalized.animated = options.animated;
-  }
-  if (
-    options?.block === "start" ||
-    options?.block === "center" ||
-    options?.block === "end"
-  ) {
-    normalized.block = options.block;
-  }
-  if (options?.duration != null && Number.isFinite(options.duration)) {
-    normalized.duration = options.duration;
-  }
-  if (typeof options?.onComplete === "function") {
-    normalized.onComplete = options.onComplete;
-  }
-  return normalized;
-}
-
 function enqueueListStateChange<T extends {}>(
   list: ListState<T>,
   change: ListStateChange<T>,
@@ -330,91 +315,6 @@ export function readInternalListScrollCommandTime(
   command: ListScrollCommand,
 ): number | undefined {
   return (command as TimestampedListScrollCommand)[LIST_SCROLL_COMMAND_TIME];
-}
-
-function isObjectIdentityCandidate(value: unknown): value is object {
-  return (
-    (typeof value === "object" && value !== null) || typeof value === "function"
-  );
-}
-
-function assertUniqueItemReferences<T extends {}>(
-  items: readonly T[],
-  existingItems?: readonly T[],
-): void {
-  const seen = new Set<T>();
-  if (existingItems != null) {
-    for (const item of existingItems) {
-      if (isObjectIdentityCandidate(item)) {
-        seen.add(item);
-      }
-    }
-  }
-  for (const item of items) {
-    if (!isObjectIdentityCandidate(item)) {
-      continue;
-    }
-    if (seen.has(item)) {
-      throw new Error("ListState items must use unique object references.");
-    }
-    seen.add(item);
-  }
-}
-
-function normalizeAnimationDuration(
-  duration: number | undefined,
-): { duration?: number } | undefined {
-  if (duration == null) {
-    return undefined;
-  }
-  return Number.isFinite(duration) ? { duration } : {};
-}
-
-function normalizeUpdateAnimation(
-  animation: UpdateListItemAnimationOptions | undefined,
-): UpdateListItemAnimationOptions | undefined {
-  return normalizeAnimationDuration(animation?.duration);
-}
-
-function normalizeDeleteAnimation(
-  animation: DeleteListItemAnimationOptions | undefined,
-): DeleteListItemAnimationOptions | undefined {
-  return normalizeAnimationDuration(animation?.duration);
-}
-
-const DEFAULT_INSERT_ALL_ANIMATION_DURATION = 220;
-
-function normalizeInsertAnimationDuration(
-  duration: number | undefined,
-  hasAnimationOptions: boolean,
-): number | undefined {
-  if (!hasAnimationOptions) {
-    return undefined;
-  }
-  const resolvedDuration =
-    duration == null ? DEFAULT_INSERT_ALL_ANIMATION_DURATION : duration;
-  if (!Number.isFinite(resolvedDuration) || resolvedDuration <= 0) {
-    return undefined;
-  }
-  return resolvedDuration;
-}
-
-function normalizeInsertAnimation(
-  animation: InsertListItemsAnimationOptions | undefined,
-): InsertListItemsAnimationOptions | undefined {
-  const duration = normalizeInsertAnimationDuration(
-    animation?.duration,
-    animation != null,
-  );
-  if (duration == null) {
-    return undefined;
-  }
-
-  const normalizedAnimation: InsertListItemsAnimationOptions = { duration };
-  if (animation?.autoFollow === true) {
-    normalizedAnimation.autoFollow = true;
-  }
-  return normalizedAnimation;
 }
 
 export class ListState<T extends {}> {
