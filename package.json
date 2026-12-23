@@ -15,13 +15,7 @@
   "scripts": {
     "dist": "bun run scripts/dist.ts",
     "example": "cd example && bun run build.ts",
-    "format": "bun fmt",
-    "format:check": "bun fmt --check",
-    "prepare": "husky",
-    "check": "bun run typecheck && bun run test",
-    "test": "bun test",
-    "test:coverage": "bun test --coverage",
-    "typecheck": "bun check --no-script"
+    "prepare": "husky"
   },
   "version": "1.3.0-0"
 }

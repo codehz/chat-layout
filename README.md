@@ -191,25 +191,25 @@ bun install
 Type-check:
 
 ```bash
-bun run typecheck
+bun check --no-script
 ```
 
 Run tests:
 
 ```bash
-bun run test
+bun test
 ```
 
 Run tests with coverage:
 
 ```bash
-bun run test:coverage
+bun test --coverage
 ```
 
 Run the local verification bundle:
 
 ```bash
-bun run check
+bun check --no-script && bun test
 ```
 
 Build distributable files:

@@ -106,7 +106,7 @@ const richSpans = [
 
 ```bash
 bun test test/text test/renderer/text-layout-cache.test.ts
-bun run typecheck
+bun check --no-script
 ```
 
 ## 结果记录模板
@@ -141,5 +141,5 @@ bun run typecheck
 ## 本轮验证结果
 
 - 全量测试：`bun test` → `164 pass`
-- 类型检查：`bun run typecheck` → 通过
+- 类型检查：`bun check --no-script` → 通过
 - 重点确认：plain/rich 的 multiline overflow、keep-all、pre-wrap、min-content、节点级文本缓存均未回退
