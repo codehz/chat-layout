@@ -15,17 +15,18 @@ import {
   resolveEllipsisSelection,
 } from "./core";
 import {
-  flattenPreparedLineAtoms,
-  forEachAtomFromCursorToEnd,
   getPreparedLineStart,
-  type InlineAtom,
   layoutNextPreparedLine,
-  materializePreparedLineText,
   measurePreparedLineStats,
   measurePreparedNaturalWidth,
-  type PreparedInlineLineRange,
   walkPreparedLineRanges,
 } from "./inline-engine";
+import type { InlineAtom, PreparedInlineLineRange } from "./inline-model";
+import {
+  flattenPreparedLineAtoms,
+  forEachAtomFromCursorToEnd,
+  materializePreparedLineText,
+} from "./inline-ranges";
 import {
   measurePreparedMinContentWidth,
   type PreparedTextWithSegments,

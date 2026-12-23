@@ -5,19 +5,22 @@ import type {
   TextWordBreakMode,
 } from "../types";
 import {
-  createPlainSourceItems,
-  getPlainPreparedKey,
   getPreparedLineStart,
+  layoutNextPreparedLine,
+  measurePreparedMinContentWidth as measureInlinePreparedMinContentWidth,
+} from "./inline-engine";
+import type { PreparedInlineLayout } from "./inline-model";
+import { readPreparedText } from "./inline-prepare";
+import {
   getPreparedUnits as getInlinePreparedUnits,
   joinPreparedUnitText,
-  layoutNextPreparedLine,
   materializePreparedLineText,
-  measurePreparedMinContentWidth as measureInlinePreparedMinContentWidth,
-  type PreparedInlineLayout,
-  readPreparedInlineLayout,
-} from "./inline-engine";
+} from "./inline-ranges";
 
-export const PREPARED_TEXT_CACHE_CAPACITY = 512;
+export {
+  PREPARED_INLINE_CACHE_CAPACITY as PREPARED_TEXT_CACHE_CAPACITY,
+  readPreparedText,
+} from "./inline-prepare";
 
 export type PreparedTextWithSegments = PreparedInlineLayout;
 
@@ -25,20 +28,6 @@ export type PreparedTextUnit = {
   text: string;
   width: number;
 };
-
-export function readPreparedText(
-  text: string,
-  font: string,
-  whiteSpace: TextWhiteSpaceMode,
-  wordBreak: TextWordBreakMode,
-): PreparedTextWithSegments {
-  return readPreparedInlineLayout(
-    getPlainPreparedKey(text, font, whiteSpace, wordBreak),
-    createPlainSourceItems(text, font),
-    whiteSpace,
-    wordBreak,
-  );
-}
 
 export function readPreparedFirstLine<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,

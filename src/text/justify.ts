@@ -1,10 +1,10 @@
 import type { TextJustifyMode } from "../types";
-import {
-  forEachAtomInRange,
-  isCJK,
-  type PreparedInlineLayout,
-  type PreparedInlineLineRange,
-} from "./inline-engine";
+import type {
+  PreparedInlineLayout,
+  PreparedInlineLineRange,
+} from "./inline-model";
+import { forEachAtomInRange } from "./inline-ranges";
+import { isCJK } from "./inline-segmentation";
 
 // -------- Feature detection --------
 

@@ -13,6 +13,17 @@ const _primitiveMemoContract = memoRenderItem<C, number>((item) =>
 void _primitiveMemoContract;
 
 describe("memoized render items", () => {
+  test("an undefined key is evicted at capacity like any other key", () => {
+    const render = memoRenderItemBy<C, number, number | undefined>(
+      (item) => (item === 0 ? undefined : item),
+      (item) => createNode(item),
+      { maxEntries: 1 },
+    );
+    const first = render(0);
+    render(1);
+    expect(render(0)).not.toBe(first);
+  });
+
   test("memoRenderItemBy supports primitive keys with explicit reset", () => {
     let renders = 0;
     const renderItem = memoRenderItemBy<C, number, number>(

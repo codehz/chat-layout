@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { forEachAtomInRange } from "../../src/text/inline-ranges";
 import {
   getPreparedUnits,
   joinUnitText,
@@ -10,6 +11,25 @@ import {
 import { createMeasuredContext } from "../helpers/text-fixtures";
 
 describe("plain-core helpers", () => {
+  test("a range spanning units includes only the requested prefix of the last word", () => {
+    const prepared = readPreparedText(
+      "hello world",
+      "16px sans-serif",
+      "normal",
+      "normal",
+    );
+    let text = "";
+    forEachAtomInRange(
+      prepared,
+      { chunkIndex: 0, unitIndex: 0, atomIndex: 2 },
+      { chunkIndex: 0, unitIndex: 2, atomIndex: 3 },
+      (atom) => {
+        text += atom.text;
+      },
+    );
+    expect(text).toBe("llo wor");
+  });
+
   test("readPreparedFirstLine returns undefined for empty and collapsed-whitespace plain text", () => {
     const ctx = createMeasuredContext("16px sans-serif");
 

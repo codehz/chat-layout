@@ -1,3 +1,4 @@
+import { readLruValue, writeLruValue } from "../internal/lru";
 import type { Node } from "../types";
 
 const DEFAULT_MEMO_RENDER_ITEM_BY_MAX_ENTRIES = 512;
@@ -16,36 +17,6 @@ function normalizeMaxEntries(maxEntries: number | undefined): number {
     return DEFAULT_MEMO_RENDER_ITEM_BY_MAX_ENTRIES;
   }
   return Math.max(0, Math.trunc(maxEntries));
-}
-
-function readLruValue<K, V>(cache: Map<K, V>, key: K): V | undefined {
-  const cached = cache.get(key);
-  if (cached == null) {
-    return undefined;
-  }
-  cache.delete(key);
-  cache.set(key, cached);
-  return cached;
-}
-
-function writeLruValue<K, V>(
-  cache: Map<K, V>,
-  key: K,
-  value: V,
-  maxEntries: number,
-): V {
-  if (cache.has(key)) {
-    cache.delete(key);
-  } else if (Number.isFinite(maxEntries) && cache.size >= maxEntries) {
-    const oldestKey = cache.keys().next().value;
-    if (oldestKey != null) {
-      cache.delete(oldestKey);
-    }
-  }
-  if (maxEntries > 0) {
-    cache.set(key, value);
-  }
-  return value;
 }
 
 /**

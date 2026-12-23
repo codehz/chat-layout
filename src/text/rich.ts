@@ -17,23 +17,25 @@ import {
   resolveEllipsisSelection,
 } from "./core";
 import {
-  collectAtomsInRange,
-  createRichSourceItems,
-  forEachAtomFromCursorToEnd,
-  forEachAtomInRange,
   getPreparedLineStart,
-  getRichPreparedKey,
-  type InlineAtom,
   layoutNextPreparedLine,
-  materializePreparedLineText,
-  measureAtomsWidth,
   measurePreparedLineStats,
   measurePreparedMinContentWidth,
-  type PreparedInlineLayout,
-  type PreparedInlineLineRange,
-  readPreparedInlineLayout,
   walkPreparedLineRanges,
 } from "./inline-engine";
+import type {
+  InlineAtom,
+  PreparedInlineLayout,
+  PreparedInlineLineRange,
+} from "./inline-model";
+import { readRichPrepared } from "./inline-prepare";
+import {
+  collectAtomsInRange,
+  forEachAtomFromCursorToEnd,
+  forEachAtomInRange,
+  materializePreparedLineText,
+  measureAtomsWidth,
+} from "./inline-ranges";
 
 export interface RichFragmentLayout {
   itemIndex: number;
@@ -95,20 +97,6 @@ function withFont<C extends CanvasRenderingContext2D, T>(
   } finally {
     ctx.graphics.font = previousFont;
   }
-}
-
-function readRichPrepared<C extends CanvasRenderingContext2D>(
-  spans: InlineSpan<C>[],
-  defaultFont: string,
-  whiteSpace: TextWhiteSpaceMode,
-  wordBreak: TextWordBreakMode,
-): PreparedInlineLayout {
-  return readPreparedInlineLayout(
-    getRichPreparedKey(spans, defaultFont, whiteSpace, wordBreak),
-    createRichSourceItems(spans, defaultFont),
-    whiteSpace,
-    wordBreak,
-  );
 }
 
 function measureRichFragmentShift<C extends CanvasRenderingContext2D>(

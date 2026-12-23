@@ -9,36 +9,7 @@ let sharedGraphemeSegmenter: Intl.Segmenter | null | undefined;
 const fontShiftCache = new Map<string, number>();
 const ellipsisWidthCache = new Map<string, number>();
 
-export function readLruValue<T>(
-  cache: Map<string, T>,
-  key: string,
-): T | undefined {
-  const cached = cache.get(key);
-  if (cached == null) {
-    return undefined;
-  }
-  cache.delete(key);
-  cache.set(key, cached);
-  return cached;
-}
-
-export function writeLruValue<T>(
-  cache: Map<string, T>,
-  key: string,
-  value: T,
-  capacity: number,
-): T {
-  if (cache.has(key)) {
-    cache.delete(key);
-  } else if (cache.size >= capacity) {
-    const firstKey = cache.keys().next().value;
-    if (firstKey != null) {
-      cache.delete(firstKey);
-    }
-  }
-  cache.set(key, value);
-  return value;
-}
+export { readLruValue, writeLruValue } from "../internal/lru";
 
 export function measureFontShift<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,

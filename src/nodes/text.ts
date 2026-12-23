@@ -27,12 +27,8 @@ import {
   type TextLayout,
   type TextMeasurement,
 } from "../text";
-import {
-  createRichSourceItems,
-  getRichPreparedKey,
-  readPreparedInlineLayout,
-  walkPreparedLineRanges,
-} from "../text/inline-engine";
+import { walkPreparedLineRanges } from "../text/inline-engine";
+import { readRichPrepared } from "../text/inline-prepare";
 import { readPreparedText } from "../text/plain-core";
 import type {
   Box,
@@ -682,14 +678,9 @@ export class MultilineText<
       const threshold = this.options.justifyGapThreshold ?? 2.0;
 
       if (canJustify) {
-        const prepared = readPreparedInlineLayout(
-          getRichPreparedKey(
-            spans,
-            this.options.font,
-            this.options.whiteSpace ?? "normal",
-            this.options.wordBreak ?? "normal",
-          ),
-          createRichSourceItems(spans, this.options.font),
+        const prepared = readRichPrepared(
+          spans,
+          this.options.font,
           this.options.whiteSpace ?? "normal",
           this.options.wordBreak ?? "normal",
         );
