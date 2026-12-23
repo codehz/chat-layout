@@ -848,4 +848,209 @@ describe("scrollTo auto-follow", () => {
       restoreNow();
     }
   });
+
+  test("follow inserts keep retargeting while an edge update transition is observing", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const viewportHeight = 100;
+      const heights = [40, 40, 40];
+      const list = createHeightRenderer(viewportHeight, "top", heights);
+      const renderer = list.renderer;
+
+      renderer.render();
+      list.scrollTo({ edge: "bottom" }, { duration: 0 });
+      const pinnedFeedback = createFeedback();
+      renderer.render(pinnedFeedback);
+      expect(pinnedFeedback.canAutoFollowBottom).toBe(true);
+
+      const last = list.at(2)!;
+      list.update(last.key, { ...last }, { duration: 500 });
+      list.append(createHeightItems([30]), {
+        duration: 200,
+        follow: true,
+      });
+
+      now.current = 0;
+      const firstFollowFeedback = createFeedback();
+      expect(renderer.render(firstFollowFeedback)).toBe(true);
+      expect(firstFollowFeedback.canAutoFollowBottom).toBe(true);
+
+      now.current = 50;
+      list.append(createHeightItems([20]), {
+        duration: 200,
+        follow: true,
+      });
+
+      for (const time of [50, 100, 200, 250, 300, 500]) {
+        now.current = time;
+        renderer.render();
+      }
+
+      const settledFeedback = createFeedback();
+      now.current = 500;
+      renderer.render(settledFeedback);
+      expect(settledFeedback.canAutoFollowBottom).toBe(true);
+
+      const expectedList = createHeightRenderer(viewportHeight, "top", [
+        ...heights,
+        30,
+        20,
+      ]);
+      expectedList.scrollTo({ edge: "bottom" }, { duration: 0 });
+      expectedList.renderer.render();
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
+    } finally {
+      restoreNow();
+    }
+  });
+
+  test("a non-follow insert during a boundary scroll drops auto-follow after the jump", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const list = createHeightRenderer(100, "top", [40, 40, 40]);
+      const renderer = list.renderer;
+
+      renderer.render();
+      list.scrollTo({ edge: "bottom" }, { duration: 200 });
+      list.append(createHeightItems([30]), { duration: 200 });
+
+      for (const time of [0, 100, 200]) {
+        now.current = time;
+        renderer.render();
+      }
+
+      const settledFeedback = createFeedback();
+      now.current = 200;
+      renderer.render(settledFeedback);
+      expect(settledFeedback.canAutoFollowBottom).toBe(false);
+
+      const position = list.model.position;
+      const offset = list.model.offset;
+      list.append(createHeightItems([20]), {
+        duration: 200,
+        follow: true,
+      });
+
+      for (const time of [300, 400, 500]) {
+        now.current = time;
+        renderer.render();
+      }
+
+      expect(list.model.position).toBe(position);
+      expect(list.model.offset).toBeCloseTo(offset);
+    } finally {
+      restoreNow();
+    }
+  });
+
+  test("viewport width changes during a boundary jump keep post-jump auto-follow", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const list = createHeightRenderer(100, "top", [40, 40, 40]);
+      const renderer = list.renderer;
+
+      renderer.render();
+      list.scrollTo({ edge: "bottom" }, { duration: 200 });
+
+      now.current = 0;
+      renderer.render();
+
+      now.current = 100;
+      // Test graphics expose mutable canvas metrics.
+      const canvas = renderer.graphics.canvas as unknown as {
+        clientWidth: number;
+      };
+      canvas.clientWidth = 480;
+      renderer.render();
+
+      now.current = 200;
+      const settledFeedback = createFeedback();
+      renderer.render(settledFeedback);
+      expect(settledFeedback.canAutoFollowBottom).toBe(true);
+
+      list.append(createHeightItems([20]), { duration: 0, follow: true });
+      renderer.render();
+
+      const expectedList = createHeightRenderer(100, "top", [40, 40, 40, 20]);
+      expectedList.scrollTo({ edge: "bottom" }, { duration: 0 });
+      expectedList.renderer.render();
+      expect(list.model.position).toBe(expectedList.model.position);
+      expect(list.model.offset).toBeCloseTo(expectedList.model.offset);
+    } finally {
+      restoreNow();
+    }
+  });
+
+  test("manual scroll stays authoritative when a hard delete precedes a follow insert", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const first = createHeightRenderer(100, "top", [40, 40, 40, 40]);
+      const expected = createHeightRenderer(100, "top", [40, 40, 40, 40]);
+
+      const run = (list: typeof first, follow: boolean) => {
+        now.current = 0;
+        list.renderer.render();
+        list.scrollTo({ edge: "bottom" }, { duration: 200 });
+        list.renderer.render();
+        now.current = 100;
+        list.renderer.render();
+
+        list.scrollBy(-25);
+        const head = list.at(0)!;
+        list.remove(head.key);
+        list.append(createHeightItems([20]), { duration: 200, follow });
+
+        for (const time of [100, 200, 300]) {
+          now.current = time;
+          list.renderer.render();
+        }
+        return {
+          position: list.model.position,
+          offset: list.model.offset,
+        };
+      };
+
+      const actual = run(first, true);
+      const control = run(expected, false);
+      expect(actual.position).toBe(control.position);
+      expect(actual.offset).toBeCloseTo(control.offset);
+    } finally {
+      restoreNow();
+    }
+  });
+
+  test("a non-follow insert that overflows a short list clears the hidden edge latch", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const list = createHeightRenderer(100, "top", [20, 20]);
+      const renderer = list.renderer;
+
+      const shortFeedback = createFeedback();
+      renderer.render(shortFeedback);
+      expect(shortFeedback.canAutoFollowTop).toBe(true);
+      expect(shortFeedback.canAutoFollowBottom).toBe(true);
+
+      list.append(createHeightItems([80]));
+      const overflowedFeedback = createFeedback();
+      renderer.render(overflowedFeedback);
+      expect(overflowedFeedback.canAutoFollowTop).toBe(true);
+      expect(overflowedFeedback.canAutoFollowBottom).toBe(false);
+
+      const position = list.model.position;
+      const offset = list.model.offset;
+      list.append(createHeightItems([10]), { duration: 0, follow: true });
+      now.current = 0;
+      renderer.render();
+      expect(list.model.position).toBe(position);
+      expect(list.model.offset).toBeCloseTo(offset);
+    } finally {
+      restoreNow();
+    }
+  });
 });

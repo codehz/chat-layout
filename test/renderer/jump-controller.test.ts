@@ -904,4 +904,65 @@ describe("jump controller", () => {
     expect(harness.controller.finishFrame(false)).toBe(false);
     expect(harness.getState().position).toBe(1);
   });
+
+  test("external scroll invalidation survives an intervening delete-finalize", () => {
+    const harness = createController({
+      heights: [20, 20, 20, 20],
+      state: { position: 2, offset: 0 },
+      viewportHeight: 40,
+    });
+    harness.controller.commit(harness.getState());
+    harness.recompute(false, true);
+
+    harness.controller.jumpTo(1, { duration: 200 }, 0);
+    harness.setState({ position: 1, offset: 0 }, "external");
+    harness.setHeights([20, 20, 20]);
+    harness.controller.handleListStateChange(
+      { type: "delete-finalize", index: 3, item: {} },
+      10,
+    );
+    harness.setHeights([20, 20, 20, 20]);
+    harness.controller.handleListStateChange(
+      {
+        type: "push",
+        count: 1,
+        animation: { duration: 200, follow: true },
+      },
+      10,
+    );
+
+    expect(harness.controller.prepare(10)).toBe(false);
+    expect(harness.recompute(false, false)).toEqual({
+      top: false,
+      bottom: false,
+    });
+  });
+
+  test("transition settle reconciliation does not override an in-flight jump", () => {
+    const now = { current: 0 };
+    const restoreNow = mockPerformanceNow(now);
+    try {
+      const harness = createController({
+        heights: [20, 20, 20, 20],
+        state: { position: 2, offset: 0 },
+        viewportHeight: 40,
+      });
+      harness.controller.commit(harness.getState());
+      harness.recompute(false, true);
+
+      harness.controller.jumpTo(1, { duration: 200 }, 0);
+      harness.controller.reconcileAutoFollowAfterTransitionSettle();
+
+      now.current = 100;
+      expect(harness.recompute(false, false)).toEqual({
+        top: false,
+        bottom: true,
+      });
+      expect(harness.controller.prepare(now.current)).toBe(true);
+      expect(harness.getState().position).toBe(1);
+      expect(harness.getState().offset).toBeCloseTo(-10);
+    } finally {
+      restoreNow();
+    }
+  });
 });

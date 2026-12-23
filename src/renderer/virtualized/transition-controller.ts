@@ -7,6 +7,7 @@ import type {
 } from "./solver";
 import { handleTransitionStateChange } from "./transition-change";
 import {
+  getTargetItemHeight,
   getTransitionedItemHeight,
   resolveTransitionedItem,
 } from "./transition-render";
@@ -143,6 +144,14 @@ export class TransitionController<
     adapter: Pick<TransitionRenderAdapter<C, T>, "renderItem" | "measureNode">,
   ): number {
     return getTransitionedItemHeight(item, now, this.#store, adapter);
+  }
+
+  getTargetItemHeight(
+    item: T,
+    now: number,
+    adapter: Pick<TransitionRenderAdapter<C, T>, "renderItem" | "measureNode">,
+  ): number {
+    return getTargetItemHeight(item, now, this.#store, adapter);
   }
 
   resolveItem(

@@ -53,7 +53,9 @@ export class JumpController<T extends {}> {
   #lastViewportWidth: number | undefined;
   #lastHandledScrollMutationVersion: number;
   #jumpAnimation: JumpAnimation | undefined;
+  #jumpBoundaryTarget: AutoFollowBoundary | undefined;
   #pendingPostJumpBoundary: AutoFollowBoundary | undefined;
+  #staleFollowAfterExternalScroll = false;
   readonly #options: JumpControllerOptions<T>;
 
   constructor(options: JumpControllerOptions<T>) {
@@ -78,7 +80,6 @@ export class JumpController<T extends {}> {
       return;
     }
     this.#lastViewportWidth = width;
-    this.#pendingPostJumpBoundary = undefined;
     this.#follow.requestRecompute();
   }
 
@@ -96,8 +97,8 @@ export class JumpController<T extends {}> {
     }
 
     this.#options.applyAnchor(sampleAnchor(animation, now));
-    if (!animation.needsMoreFrames && this.#pendingPostJumpBoundary != null) {
-      this.#follow.arm(this.#pendingPostJumpBoundary);
+    if (!animation.needsMoreFrames) {
+      this.#settleCompletedJump();
     }
     return animation.needsMoreFrames;
   }
@@ -112,13 +113,9 @@ export class JumpController<T extends {}> {
       return true;
     }
 
-    const boundary = this.#pendingPostJumpBoundary;
+    this.#settleCompletedJump();
     const onComplete = animation.onComplete;
     this.#cancelJumpAnimation();
-    this.#pendingPostJumpBoundary = undefined;
-    if (boundary != null) {
-      this.#follow.arm(boundary);
-    }
     onComplete?.();
     return requestRedraw || this.#jumpAnimation != null;
   }
@@ -130,6 +127,7 @@ export class JumpController<T extends {}> {
 
   jumpTo(index: number, options: JumpOptions = {}, now = getNow()): void {
     this.#follow.reconcileAfterSettle = false;
+    this.#staleFollowAfterExternalScroll = false;
     this.#pendingPostJumpBoundary = undefined;
     if (this.#options.getItemCount() === 0) {
       this.#cancelJumpAnimation();
@@ -144,6 +142,7 @@ export class JumpController<T extends {}> {
     now = getNow(),
   ): void {
     this.#follow.reconcileAfterSettle = false;
+    this.#staleFollowAfterExternalScroll = false;
     this.#pendingPostJumpBoundary = undefined;
     this.#follow.arm(boundary);
     if (this.#options.getItemCount() === 0) {
@@ -180,7 +179,13 @@ export class JumpController<T extends {}> {
   recomputeAutoFollowCapabilities(
     capabilities: AutoFollowCapabilities,
   ): AutoFollowCapabilities {
-    const snap = this.#follow.update(capabilities);
+    const protectedBoundary =
+      this.#jumpAnimation != null ? this.#jumpBoundaryTarget : undefined;
+    const snap = this.#follow.update(capabilities, {
+      protectedBoundary,
+      allowReconcile: this.#jumpAnimation == null,
+    });
+    this.#staleFollowAfterExternalScroll = false;
     if (snap != null) this.#startTransitionSettleSnap(snap);
     return this.getAutoFollowCapabilities();
   }
@@ -201,7 +206,6 @@ export class JumpController<T extends {}> {
       case "reset":
       case "set":
         this.#cancelJumpAnimation();
-        this.#pendingPostJumpBoundary = undefined;
         this.#follow.resetObservations();
         this.#syncScrollMutationVersion();
         return change;
@@ -209,7 +213,6 @@ export class JumpController<T extends {}> {
         const animation = this.#jumpAnimation;
         if (animation && change.index === animation.targetIndex) {
           this.#cancelJumpAnimation();
-          this.#pendingPostJumpBoundary = undefined;
           this.#follow.requestRecompute();
         }
         return change;
@@ -220,7 +223,6 @@ export class JumpController<T extends {}> {
           return change;
         if (change.index === animation.targetIndex) {
           this.#cancelJumpAnimation();
-          this.#pendingPostJumpBoundary = undefined;
           this.#follow.requestRecompute();
           return change;
         }
@@ -258,13 +260,18 @@ export class JumpController<T extends {}> {
     if (this.#handlePendingExternalScrollMutation()) {
       return change;
     }
+    const boundary = change.type === "push" ? "bottom" : "top";
+    if (this.#staleFollowAfterExternalScroll) {
+      if (this.#pendingPostJumpBoundary === boundary) {
+        this.#pendingPostJumpBoundary = undefined;
+      }
+      return change;
+    }
     if (change.type === "unshift" && this.#jumpAnimation) {
       // Keep the original distance curve; every row moved by the same count.
       this.#jumpAnimation.prepended += change.count;
       this.#jumpAnimation.targetIndex += change.count;
     }
-    this.#follow.reconcileAfterSettle = false;
-    const boundary = change.type === "push" ? "bottom" : "top";
     if (this.#pendingPostJumpBoundary === boundary) {
       // The old target is no longer the boundary, even for a non-follow insert.
       this.#pendingPostJumpBoundary = undefined;
@@ -272,7 +279,7 @@ export class JumpController<T extends {}> {
     if (!change.animation?.follow || !this.#follow.followInsert(boundary)) {
       return change;
     }
-    this.#pendingPostJumpBoundary = undefined;
+    this.#follow.reconcileAfterSettle = false;
     this.#materializeAnimatedAnchor(now);
     const targetIndex = this.#options.getBoundaryIndex(boundary);
     if (targetIndex == null) {
@@ -291,6 +298,24 @@ export class JumpController<T extends {}> {
 
   #cancelJumpAnimation(): void {
     this.#jumpAnimation = undefined;
+    this.#jumpBoundaryTarget = undefined;
+    this.#pendingPostJumpBoundary = undefined;
+  }
+
+  #settleCompletedJump(): void {
+    const boundary = this.#pendingPostJumpBoundary;
+    const target = this.#jumpBoundaryTarget;
+    this.#pendingPostJumpBoundary = undefined;
+    this.#jumpBoundaryTarget = undefined;
+    if (boundary != null) {
+      this.#follow.arm(boundary);
+      // Reconcile the armed edge with the window actually reached. Normally
+      // it is still visible; if a resize/insert invalidated the target, this
+      // prevents a stale latch from surviving the completed jump.
+      this.#follow.invalidate(boundary);
+    } else if (target != null) {
+      this.#follow.disarm(target);
+    }
   }
 
   #startJumpToIndex(index: number, options: JumpOptions, now = getNow()): void {
@@ -302,6 +327,8 @@ export class JumpController<T extends {}> {
     );
 
     this.#materializeAnimatedAnchor(now);
+    this.#pendingPostJumpBoundary = undefined;
+    this.#jumpBoundaryTarget = undefined;
 
     const currentState = this.#options.normalizeListState(
       this.#options.readListState(),
@@ -337,10 +364,8 @@ export class JumpController<T extends {}> {
       return finishImmediately();
     }
 
-    if (settleBoundary != null) {
-      this.#pendingPostJumpBoundary = settleBoundary;
-    }
-
+    this.#pendingPostJumpBoundary = settleBoundary;
+    this.#jumpBoundaryTarget = settleBoundary;
     this.#jumpAnimation = {
       path,
       prepended: 0,
@@ -409,8 +434,8 @@ export class JumpController<T extends {}> {
     this.#lastHandledScrollMutationVersion = version;
 
     this.#cancelJumpAnimation();
-    this.#pendingPostJumpBoundary = undefined;
     this.#follow.requestRecompute();
+    this.#staleFollowAfterExternalScroll = true;
     return true;
   }
 }

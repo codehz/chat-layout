@@ -12,6 +12,13 @@ class BoundaryState {
   recompute = true;
 }
 
+export type AutoFollowUpdateOptions = {
+  /** Edge owned by an in-flight boundary jump; external sync must not clear it. */
+  protectedBoundary?: AutoFollowBoundary;
+  /** A jump target takes precedence over a pending settle correction. */
+  allowReconcile?: boolean;
+};
+
 /** Follow intent persists across frames even when the rendered edge moves. */
 export class AutoFollowState {
   readonly #edges = { top: new BoundaryState(), bottom: new BoundaryState() };
@@ -27,7 +34,21 @@ export class AutoFollowState {
     const edge = this.#edges[boundary];
     edge.latched = true;
     edge.recompute = false;
+    edge.invalidated = false;
     this.#lastArmed = boundary;
+  }
+
+  /** Drops a latch whose jump target is no longer the list boundary. */
+  disarm(boundary: AutoFollowBoundary): void {
+    const edge = this.#edges[boundary];
+    edge.latched = false;
+    edge.invalidated = true;
+    if (this.#lastArmed === boundary) {
+      const otherBoundary = boundary === "top" ? "bottom" : "top";
+      this.#lastArmed = this.#edges[otherBoundary].latched
+        ? otherBoundary
+        : undefined;
+    }
   }
 
   requestRecompute(): void {
@@ -72,14 +93,32 @@ export class AutoFollowState {
   }
 
   /** Returns the edge needing a corrective jump, not the set of latched edges. */
-  update(rendered: AutoFollowCapabilities): AutoFollowBoundary | undefined {
+  update(
+    rendered: AutoFollowCapabilities,
+    options: AutoFollowUpdateOptions = {},
+  ): AutoFollowBoundary | undefined {
     const both = rendered.top && rendered.bottom;
     // Only promote on entry: a short list may already have narrowed to one edge.
     const promote = both && !this.#bothRendered;
+    // Leaving underflow invalidates latches that only existed because both
+    // edges were visible; otherwise a non-follow layout change leaves a stale
+    // edge armed while its boundary is offscreen. A pending reconcile keeps
+    // its explicitly armed boundary preference instead.
+    const demote =
+      !both &&
+      this.#bothRendered &&
+      (!this.reconcileAfterSettle || options.allowReconcile === false);
     this.#bothRendered = both;
     for (const boundary of boundaries) {
+      if (boundary === options.protectedBoundary) continue;
       const edge = this.#edges[boundary];
-      if (promote || edge.observers > 0 || edge.invalidated || edge.recompute) {
+      if (
+        promote ||
+        demote ||
+        edge.observers > 0 ||
+        edge.invalidated ||
+        edge.recompute
+      ) {
         edge.latched = rendered[boundary];
         edge.invalidated = false;
         edge.recompute = false;
@@ -91,6 +130,7 @@ export class AutoFollowState {
       this.#lastArmed = top.latched ? "top" : "bottom";
     if (!this.reconcileAfterSettle) return;
     this.reconcileAfterSettle = false;
+    if (options.allowReconcile === false) return;
     if (!top.latched && !bottom.latched) return;
     if (top.latched && bottom.latched && both) return;
 

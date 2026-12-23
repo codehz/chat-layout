@@ -402,6 +402,15 @@ export abstract class VirtualizedRenderer<
     return this.#transitionController.getItemHeight(item, now, this.#adapter);
   }
 
+  protected _getTargetItemHeight(index: number): number {
+    const item = this.list.at(index)!;
+    return this.#transitionController.getTargetItemHeight(
+      item,
+      this._now,
+      this.#adapter,
+    );
+  }
+
   protected _readAnchorAt(now: number): number | undefined {
     if (this.list.length <= 0) {
       return undefined;

@@ -233,7 +233,7 @@ class ListRenderer<
         this.graphics.canvas.clientHeight,
         this.#layout.padding,
       ).contentHeight,
-      this._readHeight,
+      (itemIndex) => this._getTargetItemHeight(itemIndex),
     );
   }
 }

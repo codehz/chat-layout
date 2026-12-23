@@ -124,6 +124,22 @@ function readRenderableTransition<
   return stored?.kind === "delete" ? stored : undefined;
 }
 
+export function getTargetItemHeight<
+  C extends CanvasRenderingContext2D,
+  T extends {},
+>(
+  item: T,
+  now: number,
+  store: TransitionStore<C, T>,
+  adapter: Pick<TransitionRenderAdapter<C, T>, "renderItem" | "measureNode">,
+): number {
+  const stored = store.readStored(item);
+  if (stored != null && stored.kind !== "delete") {
+    return stored.height.to;
+  }
+  return getTransitionedItemHeight(item, now, store, adapter);
+}
+
 export function getTransitionedItemHeight<
   C extends CanvasRenderingContext2D,
   T extends {},
