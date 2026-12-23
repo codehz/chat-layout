@@ -7,6 +7,18 @@ import {
 } from "../../src/renderer/virtualized/solver";
 
 describe("virtualized solvers", () => {
+  test("collapsed rows never commit a negative bottom anchor", () => {
+    const layout = resolveListLayoutOptions({ anchorMode: "bottom" });
+    const result = resolveVisibleWindow(
+      [0, 0, 0],
+      { offset: 10 },
+      100,
+      (height) => ({ height, value: height }),
+      layout,
+    );
+    expect(result.normalizedState).toEqual({ position: 2, offset: 0 });
+  });
+
   test("normalization uses explicit undefined position instead of NaN sentinels", () => {
     expect(
       normalizeVisibleState(

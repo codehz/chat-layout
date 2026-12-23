@@ -318,6 +318,8 @@ export function resolveVisibleWindow<T, V>(
     }
   }
 
+  // Discard excess pixels before backfilling from the start of the list.
+  if (position < 0) y = contentHeight;
   let shift = 0;
   if (y > 0) {
     shift = -y;
@@ -338,6 +340,12 @@ export function resolveVisibleWindow<T, V>(
     } else {
       offset = drawLength - contentHeight;
     }
+  }
+
+  // No positive-height row was available to take over the bottom anchor.
+  if (position < 0) {
+    position = items.length - 1;
+    offset = 0;
   }
 
   return finalizeVisibleWindowResult(
