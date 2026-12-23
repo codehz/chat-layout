@@ -155,22 +155,22 @@ export function getAnchorAtDistance(path: JumpPath, distance: number): number {
     return path.targetAnchor;
   }
 
-  for (const segment of path.segments) {
-    if (clampedDistance >= segment.distanceEnd) {
-      continue;
-    }
-
-    const span = segment.distanceEnd - segment.distanceStart;
-    if (!(span > 0)) {
-      continue;
-    }
-    const ratio = (clampedDistance - segment.distanceStart) / span;
-    return (
-      segment.anchorStart + (segment.anchorEnd - segment.anchorStart) * ratio
-    );
+  // Select the first segment ending strictly after the sample, skipping
+  // any collapsed rows at a shared distance boundary in either direction.
+  let low = 0;
+  let high = path.segments.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (path.segments[mid]!.distanceEnd <= clampedDistance) low = mid + 1;
+    else high = mid;
   }
-
-  return path.targetAnchor;
+  const segment = path.segments[low]!;
+  const ratio =
+    (clampedDistance - segment.distanceStart) /
+    (segment.distanceEnd - segment.distanceStart);
+  return (
+    segment.anchorStart + (segment.anchorEnd - segment.anchorStart) * ratio
+  );
 }
 
 export function getNow(): number {

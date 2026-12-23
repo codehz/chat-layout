@@ -7,6 +7,10 @@ import {
   readAnchorFromState,
 } from "../../src/renderer/virtualized/anchor-model";
 import { JumpController } from "../../src/renderer/virtualized/jump-controller";
+import {
+  buildJumpPath,
+  getAnchorAtDistance,
+} from "../../src/renderer/virtualized/virtualized-animation";
 import { mockPerformanceNow } from "../helpers/graphics";
 
 type State = {
@@ -105,6 +109,16 @@ function createController(params?: {
 }
 
 describe("jump controller", () => {
+  test("sampling skips collapsed rows at exact forward and reverse boundaries", () => {
+    const heights = [10, 0, 20, 30];
+    const forward = buildJumpPath(4, (i) => heights[i]!, 0, 4);
+    const reverse = buildJumpPath(4, (i) => heights[i]!, 4, 0);
+    expect(getAnchorAtDistance(forward, 45)).toBe(3.5);
+    expect(getAnchorAtDistance(forward, 10)).toBe(2);
+    expect(getAnchorAtDistance(reverse, 50)).toBe(1);
+    expect(getAnchorAtDistance(reverse, 40)).toBe(2.5);
+  });
+
   test("boundary jumps arm the targeted latch immediately and survive pending recompute", () => {
     const harness = createController({
       heights: [20, 20, 20, 20, 20, 20],
