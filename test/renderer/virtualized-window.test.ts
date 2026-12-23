@@ -17,6 +17,20 @@ import {
 type C = CanvasRenderingContext2D;
 
 describe("virtualized visible window", () => {
+  test("collapsed runs at flush edges count towards auto-follow", () => {
+    const list = new ListState([0, 0, 40, 60, 0, 0]);
+    const renderer = createListRenderer(100, {
+      list,
+      renderItem: (height) => createNode(height),
+    });
+    const feedback = createFeedback();
+    renderer.render(feedback);
+    expect(feedback.canAutoFollowTop).toBe(true);
+    expect(feedback.canAutoFollowBottom).toBe(true);
+    expect(feedback.minIdx).toBe(2);
+    expect(feedback.maxIdx).toBe(3);
+  });
+
   test("a prepend cannot hide a manual scroll during a jump", () => {
     const list = new ListState([40, 40, 40, 40, 40]);
     const renderer = createListRenderer(80, {

@@ -1,3 +1,5 @@
+import { VIEWPORT_BOUNDARY_EPSILON } from "./virtualized-types";
+
 export type ListAnchorMode = "top" | "bottom";
 
 export type ListUnderflowAlign = "top" | "bottom";
@@ -469,9 +471,12 @@ function extendVisibleWindowToOuterBounds<T, V>(
       }
       continue;
     }
-    const { value, height } = resolveItem(items[prevIdx]!, prevIdx);
+    const { value, height, deferred } = resolveItem(items[prevIdx]!, prevIdx);
     const prevY = topY - height;
-    if (prevY + height <= viewport.outerContentTop) {
+    if (
+      topY <= viewport.outerContentTop &&
+      (height > 0 || deferred || topY < -VIEWPORT_BOUNDARY_EPSILON)
+    ) {
       break;
     }
     drawList.push({
@@ -500,8 +505,13 @@ function extendVisibleWindowToOuterBounds<T, V>(
       }
       continue;
     }
-    const { value, height } = resolveItem(items[nextIdx]!, nextIdx);
-    if (bottomY >= viewport.outerContentBottom) {
+    const { value, height, deferred } = resolveItem(items[nextIdx]!, nextIdx);
+    if (
+      bottomY >= viewport.outerContentBottom &&
+      (height > 0 ||
+        deferred ||
+        bottomY > viewport.contentHeight + VIEWPORT_BOUNDARY_EPSILON)
+    ) {
       break;
     }
     drawList.push({
