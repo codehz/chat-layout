@@ -270,7 +270,7 @@ describe("BaseRenderer cache", () => {
     expect(calls).toBe(4);
   });
 
-  test("cache inner map does not grow beyond MAX_CONSTRAINT_VARIANTS", () => {
+  test("cache retains only the last MAX_CONSTRAINT_VARIANTS constraints", () => {
     let calls = 0;
     const node = createConstraintAwareNode((constraints) => {
       calls += 1;

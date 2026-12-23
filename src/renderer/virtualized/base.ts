@@ -15,8 +15,8 @@ import {
   type ListStateChange,
   readExternalScrollVersion,
   readInternalListScrollCommandTime,
-  readInternalListStateChangeSnapshot,
   readInternalListStateChangeTime,
+  replayInternalListStateChange,
   type ScrollToOptions,
   writeInternalListScrollState,
 } from "../list-state";
@@ -546,7 +546,7 @@ export abstract class VirtualizedRenderer<
     now = getNow(),
     snapshot?: InternalListStateChangeSnapshot<T>,
   ): void {
-    // Each queued change already owns its array. Replay only reads it.
+    // The next replay step can mutate the buffer after this callback returns.
     this.#listStateOverride = snapshot;
     try {
       const nextChange = this.#jumpController.handleListStateChange(
@@ -570,11 +570,13 @@ export abstract class VirtualizedRenderer<
       if (changes.length === 0) {
         return;
       }
+      let snapshot: InternalListStateChangeSnapshot<T> | undefined;
       for (const change of changes) {
+        snapshot = replayInternalListStateChange(change, snapshot);
         this.#handleListStateChange(
           change,
           readInternalListStateChangeTime(change),
-          readInternalListStateChangeSnapshot(change),
+          snapshot,
         );
       }
     }

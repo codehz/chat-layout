@@ -141,7 +141,13 @@ type InternalListStateDeleteFinalizer<T extends {}> = {
 
 type TimestampedListStateChange<T extends {}> = ListStateChange<T> & {
   [LIST_STATE_CHANGE_TIME]?: number;
-  [LIST_STATE_CHANGE_SNAPSHOT]?: InternalListStateChangeSnapshot<T>;
+  [LIST_STATE_CHANGE_SNAPSHOT]?: {
+    checkpoint: T[] | undefined;
+    inserted: T[] | undefined;
+    updateIndex: number | undefined;
+    position: number | undefined;
+    offset: number;
+  };
 };
 
 type TimestampedListScrollCommand = ListScrollCommand & {
@@ -195,6 +201,7 @@ export function finalizeInternalListDelete<T extends {}>(
 function enqueueListStateChange<T extends {}>(
   list: ListState<T>,
   change: ListStateChange<T>,
+  updateIndex?: number,
 ): void {
   const key = list as unknown as ListState<{}>;
   let queue = listStateChangeQueues.get(key);
@@ -207,12 +214,23 @@ function enqueueListStateChange<T extends {}>(
     value: performance.now(),
     configurable: true,
   });
+  // One independent checkpoint per drain batch or whole-list replacement.
+  // Copy only new references after that; caller-owned input arrays can change.
+  const checkpoint =
+    queue.length === 0 || change.type === "set" || change.type === "reset";
+  let inserted: T[] | undefined;
+  if (!checkpoint) {
+    if (change.type === "push") inserted = list.items.slice(-change.count);
+    if (change.type === "unshift") inserted = list.items.slice(0, change.count);
+  }
   Object.defineProperty(timestampedChange, LIST_STATE_CHANGE_SNAPSHOT, {
     value: {
-      items: [...list.items],
+      checkpoint: checkpoint ? list.items.slice() : undefined,
+      inserted,
+      updateIndex,
       position: list.position,
       offset: list.offset,
-    } satisfies InternalListStateChangeSnapshot<T>,
+    } satisfies TimestampedListStateChange<T>[typeof LIST_STATE_CHANGE_SNAPSHOT],
     configurable: true,
   });
   queue.push(timestampedChange as ListStateChange<{}>);
@@ -266,10 +284,45 @@ export function readInternalListStateChangeTime<T extends {}>(
   return (change as TimestampedListStateChange<T>)[LIST_STATE_CHANGE_TIME];
 }
 
-export function readInternalListStateChangeSnapshot<T extends {}>(
+// Consume once in queue order. The replay buffer is valid until the next step.
+export function replayInternalListStateChange<T extends {}>(
   change: ListStateChange<T>,
-): InternalListStateChangeSnapshot<T> | undefined {
-  return (change as TimestampedListStateChange<T>)[LIST_STATE_CHANGE_SNAPSHOT];
+  previous: InternalListStateChangeSnapshot<T> | undefined,
+): InternalListStateChangeSnapshot<T> {
+  const step = (change as TimestampedListStateChange<T>)[
+    LIST_STATE_CHANGE_SNAPSHOT
+  ]!;
+  if (step.checkpoint) {
+    return {
+      items: step.checkpoint,
+      position: step.position,
+      offset: step.offset,
+    };
+  }
+  const state = previous!;
+  const items = state.items;
+  switch (change.type) {
+    case "push":
+      for (const item of step.inserted!) items.push(item);
+      break;
+    case "unshift": {
+      const inserted = step.inserted!;
+      const length = items.length;
+      items.length += inserted.length;
+      items.copyWithin(inserted.length, 0, length);
+      for (let i = 0; i < inserted.length; i++) items[i] = inserted[i]!;
+      break;
+    }
+    case "update":
+      items[step.updateIndex!] = change.nextItem;
+      break;
+    case "delete-finalize":
+      items.splice(change.index, 1);
+      break;
+  }
+  state.position = step.position;
+  state.offset = step.offset;
+  return state;
 }
 
 export function readInternalListScrollCommandTime(
@@ -396,12 +449,16 @@ export class ListState<T extends {}> {
     }
     const prevItem = this.#items[index]!;
     this.#items[index] = nextItem;
-    enqueueListStateChange(this, {
-      type: "update",
-      prevItem,
-      nextItem,
-      animation: normalizeUpdateAnimation(animation),
-    });
+    enqueueListStateChange(
+      this,
+      {
+        type: "update",
+        prevItem,
+        nextItem,
+        animation: normalizeUpdateAnimation(animation),
+      },
+      index,
+    );
   }
 
   /**

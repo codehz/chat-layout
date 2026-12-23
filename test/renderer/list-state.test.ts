@@ -3,8 +3,10 @@ import { describe, expect, test } from "bun:test";
 import {
   drainInternalListScrollCommands,
   drainInternalListStateChanges,
+  type InternalListStateChangeSnapshot,
   ListState,
   readInternalListScrollCommandTime,
+  replayInternalListStateChange,
 } from "@src/renderer/list-state";
 
 type Item = {
@@ -12,6 +14,33 @@ type Item = {
 };
 
 describe("ListState item identity", () => {
+  test("queued edits replay in order across replacements and later live edits", () => {
+    const a = { id: "a" };
+    const b = { id: "b" };
+    const c = { id: "c" };
+    const d = { id: "d" };
+    const list = new ListState([a]);
+    list.push(b);
+    const input = [c];
+    list.unshiftAll(input);
+    input[0] = d;
+    list.update(a, d);
+    list.delete(b, { duration: 0 });
+    list.items = [b];
+    list.push(a, c);
+    list.reset([d]);
+    list.push(c);
+    const changes = drainInternalListStateChanges(list);
+    list.push(b);
+    let snapshot: InternalListStateChangeSnapshot<Item> | undefined;
+    const frames = changes.map((change) => {
+      snapshot = replayInternalListStateChange(change, snapshot);
+      return snapshot.items.map((item) => item.id).join("");
+    });
+    expect(frames).toEqual(["ab", "cab", "cdb", "cd", "b", "bac", "d", "dc"]);
+    expect(list.items).toEqual([d, c, b]);
+  });
+
   test("update replaces by item reference and queues an index-free change", () => {
     const first = { id: "first" };
     const second = { id: "second" };

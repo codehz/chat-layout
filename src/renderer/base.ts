@@ -33,20 +33,68 @@ type TextLayoutCacheAccess<C extends CanvasRenderingContext2D> = {
   setTextLayout<T>(node: Node<C>, key: string, layout: T): void;
 };
 
-type BoxCacheEntry = {
+// The common single constraint needs only one entry. Additional variants form
+// a short newest-first chain, capped at MAX_CONSTRAINT_VARIANTS per node.
+type Variant<T> = {
   revision: number;
-  box: Box;
+  key: string;
+  value: T;
+  older: Variant<T> | undefined;
 };
 
-type LayoutCacheEntry<C extends CanvasRenderingContext2D> = {
-  revision: number;
-  layout: FlexLayoutResult<C>;
-};
+class NodeCache<C extends CanvasRenderingContext2D, T> {
+  #entries = new WeakMap<Node<C>, Variant<T>>();
+  // Avoid retaining a separate concatenated key and its parts on every node.
+  #keys = new Map<string, string>();
 
-type TextLayoutCacheEntry = {
-  revision: number;
-  layout: unknown;
-};
+  get(node: Node<C>, key: string): T | undefined {
+    let entry = this.#entries.get(node);
+    if (!entry) return undefined;
+    if (entry.revision !== getNodeRevision(node)) {
+      this.#entries.delete(node);
+      return undefined;
+    }
+    while (entry) {
+      if (entry.key === key) return entry.value;
+      entry = entry.older;
+    }
+    return undefined;
+  }
+
+  set(node: Node<C>, key: string, value: T): void {
+    const revision = getNodeRevision(node);
+    const shared = this.#keys.get(key);
+    if (shared !== undefined) {
+      key = shared;
+    } else {
+      if (this.#keys.size >= 512) this.#keys.clear();
+      this.#keys.set(key, key);
+    }
+    const head = this.#entries.get(node);
+    if (!head || head.revision !== revision) {
+      this.#entries.set(node, { revision, key, value, older: undefined });
+      return;
+    }
+    let previous: Variant<T> | undefined;
+    let count = 0;
+    for (let entry: Variant<T> | undefined = head; entry; entry = entry.older) {
+      if (entry.key === key) {
+        entry.value = value;
+        return;
+      }
+      if (++count === MAX_CONSTRAINT_VARIANTS) {
+        previous!.older = undefined;
+        break;
+      }
+      previous = entry;
+    }
+    this.#entries.set(node, { revision, key, value, older: head });
+  }
+
+  delete(node: Node<C>): void {
+    this.#entries.delete(node);
+  }
+}
 
 type RendererContext<C extends CanvasRenderingContext2D> = Context<C> &
   LayoutCacheAccess<C> &
@@ -68,9 +116,9 @@ export class BaseRenderer<
   graphics: C;
   #ctx: RendererContext<C>;
   #lastWidth: number;
-  #cache = new WeakMap<Node<C>, Map<string, BoxCacheEntry>>();
-  #layoutCache = new WeakMap<Node<C>, Map<string, LayoutCacheEntry<C>>>();
-  #textLayoutCache = new WeakMap<Node<C>, Map<string, TextLayoutCacheEntry>>();
+  #cache = new NodeCache<C, Box>();
+  #layoutCache = new NodeCache<C, FlexLayoutResult<C>>();
+  #textLayoutCache = new NodeCache<C, unknown>();
 
   protected get context(): Context<C> {
     return shallow(this.#ctx);
@@ -128,15 +176,9 @@ export class BaseRenderer<
   }
 
   #clearAllCaches(): void {
-    this.#cache = new WeakMap<Node<C>, Map<string, BoxCacheEntry>>();
-    this.#layoutCache = new WeakMap<
-      Node<C>,
-      Map<string, LayoutCacheEntry<C>>
-    >();
-    this.#textLayoutCache = new WeakMap<
-      Node<C>,
-      Map<string, TextLayoutCacheEntry>
-    >();
+    this.#cache = new NodeCache<C, Box>();
+    this.#layoutCache = new NodeCache<C, FlexLayoutResult<C>>();
+    this.#textLayoutCache = new NodeCache<C, unknown>();
   }
 
   #syncCachesToViewportWidth(): void {
@@ -197,20 +239,7 @@ export class BaseRenderer<
     constraints?: LayoutConstraints,
   ): FlexLayoutResult<C> | undefined {
     this.#syncCachesToViewportWidth();
-    const nodeCache = this.#layoutCache.get(node);
-    if (nodeCache == null) {
-      return undefined;
-    }
-    const key = constraintKey(constraints);
-    const cached = nodeCache.get(key);
-    if (cached == null) {
-      return undefined;
-    }
-    if (cached.revision !== getNodeRevision(node)) {
-      nodeCache.delete(key);
-      return undefined;
-    }
-    return cached.layout;
+    return this.#layoutCache.get(node, constraintKey(constraints));
   }
 
   /**
@@ -222,51 +251,17 @@ export class BaseRenderer<
     constraints?: LayoutConstraints,
   ): void {
     this.#syncCachesToViewportWidth();
-    let nodeCache = this.#layoutCache.get(node);
-    if (nodeCache == null) {
-      nodeCache = new Map();
-      this.#layoutCache.set(node, nodeCache);
-    } else if (nodeCache.size >= MAX_CONSTRAINT_VARIANTS) {
-      const firstKey = nodeCache.keys().next().value!;
-      nodeCache.delete(firstKey);
-    }
-    nodeCache.set(constraintKey(constraints), {
-      revision: getNodeRevision(node),
-      layout: result,
-    });
+    this.#layoutCache.set(node, constraintKey(constraints), result);
   }
 
   protected getTextLayout<T>(node: Node<C>, key: string): T | undefined {
     this.#syncCachesToViewportWidth();
-    const nodeCache = this.#textLayoutCache.get(node);
-    if (nodeCache == null) {
-      return undefined;
-    }
-    const cached = nodeCache.get(key);
-    if (cached == null) {
-      return undefined;
-    }
-    if (cached.revision !== getNodeRevision(node)) {
-      nodeCache.delete(key);
-      return undefined;
-    }
-    return cached.layout as T;
+    return this.#textLayoutCache.get(node, key) as T | undefined;
   }
 
   protected setTextLayout<T>(node: Node<C>, key: string, layout: T): void {
     this.#syncCachesToViewportWidth();
-    let nodeCache = this.#textLayoutCache.get(node);
-    if (nodeCache == null) {
-      nodeCache = new Map();
-      this.#textLayoutCache.set(node, nodeCache);
-    } else if (nodeCache.size >= MAX_CONSTRAINT_VARIANTS) {
-      const firstKey = nodeCache.keys().next().value!;
-      nodeCache.delete(firstKey);
-    }
-    nodeCache.set(key, {
-      revision: getNodeRevision(node),
-      layout,
-    });
+    this.#textLayoutCache.set(node, key, layout);
   }
 
   /**
@@ -274,37 +269,15 @@ export class BaseRenderer<
    */
   measureNode(node: Node<C>, constraints?: LayoutConstraints): Box {
     this.#syncCachesToViewportWidth();
-    {
-      const nodeCache = this.#cache.get(node);
-      if (nodeCache != null) {
-        const key = constraintKey(constraints);
-        const cached = nodeCache.get(key);
-        if (cached != null) {
-          if (cached.revision === getNodeRevision(node)) {
-            return cached.box;
-          }
-          nodeCache.delete(key);
-        }
-      }
-    }
+    const key = constraintKey(constraints);
+    const cached = this.#cache.get(node, key);
+    if (cached != null) return cached;
     const ctx = this.context;
     if (constraints != null) {
       ctx.constraints = constraints;
     }
     const result = node.measure(ctx);
-    const key = constraintKey(constraints);
-    let nodeCache = this.#cache.get(node);
-    if (nodeCache == null) {
-      nodeCache = new Map();
-      this.#cache.set(node, nodeCache);
-    } else if (nodeCache.size >= MAX_CONSTRAINT_VARIANTS) {
-      const firstKey = nodeCache.keys().next().value!;
-      nodeCache.delete(firstKey);
-    }
-    nodeCache.set(key, {
-      revision: getNodeRevision(node),
-      box: result,
-    });
+    this.#cache.set(node, key, result);
     return result;
   }
 }
