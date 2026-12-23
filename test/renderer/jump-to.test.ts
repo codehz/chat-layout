@@ -67,6 +67,97 @@ function expectedPixelAtTime(
 }
 
 describe("scrollTo", () => {
+  for (const interrupt of [false, true]) {
+    test(`far key jump uses the padded viewport (interrupt: ${interrupt})`, () => {
+      const now = { current: 0 };
+      const restore = mockPerformanceNow(now);
+      try {
+        const built = new Set<number>();
+        const hits: string[] = [];
+        const draws: DrawProbe[] = [];
+        const list = createRenderer(140, {
+          anchorMode: "top",
+          padding: { top: 20, bottom: 20 },
+          items: Array.from({ length: 10_000 }, (_, i) => ({
+            id: String(i),
+            height: 20,
+          })),
+          key: (item) => item.id,
+          renderItem: (item) => {
+            built.add(Number(item.id));
+            return createTrackedItemNode(item, draws, hits);
+          },
+        });
+        const checkWindow = () => {
+          expect(built.size).toBeLessThan(100);
+          expect([...built].some((i) => i >= 100 && i < 4900)).toBe(false);
+        };
+        list.render();
+        let completed = 0;
+        list.scrollTo(
+          { key: "5000", block: "start" },
+          { duration: 200, onComplete: () => completed++ },
+        );
+        checkWindow();
+        const starts = interrupt
+          ? [0, 3.125, 4990, 4990.25, 4990.25]
+          : [0, 3.125, 4990, 4996.875, 5000];
+        for (const [i, start] of starts.entries()) {
+          now.current = i * 50;
+          draws.length = 0;
+          const frame = list.render();
+          expect(frame.start).toBeCloseTo(start);
+          expect(frame.first).toBeDefined();
+          expect(draws.length).toBeGreaterThan(0);
+          checkWindow();
+          if (now.current === 100) {
+            expect(list.hitTest({ x: 10, y: 25, type: "click" })).toBe(true);
+            expect(hits).toEqual(["4990"]);
+            if (interrupt) list.scrollBy(-5);
+          }
+          if (now.current === 200) expect(frame.needsRender).toBe(false);
+          expect(completed).toBe(!interrupt && now.current === 200 ? 1 : 0);
+        }
+      } finally {
+        restore();
+      }
+    });
+  }
+
+  test("reverse far jump lands at the immediate variable-height center", () => {
+    const now = { current: 0 };
+    const restore = mockPerformanceNow(now);
+    try {
+      const heights = Array.from({ length: 500 }, () => [
+        20, 35, 55, 30,
+      ]).flat();
+      const list = createHeightRenderer(100, "bottom", heights);
+      const direct = createHeightRenderer(100, "bottom", heights);
+      const target = { index: 100, block: "center" } as const;
+      direct.scrollTo(target, { duration: 0 });
+      direct.render();
+      list.render();
+      list.scrollTo(target, { duration: 200 });
+      let previous = heights.length;
+      for (const time of [0, 99, 100, 200]) {
+        now.current = time;
+        const start = list.render().start!;
+        expect(start).toBeLessThanOrEqual(previous);
+        if (time === 99)
+          expect(start).toBeGreaterThanOrEqual(heights.length - 100);
+        if (time === 100) {
+          expect(start).toBeGreaterThanOrEqual(80);
+          expect(start).toBeLessThanOrEqual(120);
+        }
+        previous = start;
+      }
+      expect(list.model.position).toBe(direct.model.position);
+      expect(list.model.offset).toBeCloseTo(direct.model.offset);
+    } finally {
+      restore();
+    }
+  });
+
   test("ListController exposes explicit seed, replace, and relative scroll helpers", () => {
     const list = createHeightRenderer(100, "top", [1, 2, 3]);
 

@@ -39,6 +39,7 @@ export interface JumpControllerOptions<T extends {}> {
   readAnchor: (state: NormalizedListState) => number;
   applyAnchor: (anchor: number) => void;
   getDefaultJumpBlock: () => JumpBlock;
+  getViewportHeight: () => number;
   getTargetAnchor: (index: number, block: JumpBlock) => number;
   clampItemIndex: (index: number) => number;
   getItemHeight: (index: number) => number;
@@ -232,12 +233,13 @@ export class JumpController<T extends {}> {
           this.#options.getItemHeight,
           start,
           this.#options.getTargetAnchor(animation.targetIndex, animation.block),
+          this.#options.getViewportHeight(),
         );
         animation.prepended = 0;
-        animation.duration = Math.max(
-          0,
-          animation.startTime + animation.duration - now,
-        );
+        animation.duration =
+          animation.path.totalDistance > 0
+            ? Math.max(0, animation.startTime + animation.duration - now)
+            : 0;
         animation.startTime = now;
         return change;
       }
@@ -328,6 +330,7 @@ export class JumpController<T extends {}> {
       this.#options.getItemHeight,
       startAnchor,
       targetAnchor,
+      this.#options.getViewportHeight(),
     );
 
     if (path.totalDistance <= Number.EPSILON) {

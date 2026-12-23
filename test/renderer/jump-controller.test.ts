@@ -24,6 +24,7 @@ function createController(params?: {
   heights?: number[];
   state?: State;
   viewportHeight?: number;
+  onReadHeight?: (index: number) => void;
   getBoundaryIndex?: (
     edge: "top" | "bottom",
     itemCount: number,
@@ -33,7 +34,10 @@ function createController(params?: {
   let state: State = params?.state ?? { position: 0, offset: 0 };
   let externalVersion = 0;
   const viewportHeight = params?.viewportHeight ?? 100;
-  const getHeight = (index: number) => heights[index] ?? 0;
+  const getHeight = (index: number) => {
+    params?.onReadHeight?.(index);
+    return heights[index] ?? 0;
+  };
   const writeState = (nextState: State, source: ScrollMutationSource) => {
     const positionChanged = !Object.is(state.position, nextState.position);
     const offsetChanged = !Object.is(state.offset, nextState.offset);
@@ -73,6 +77,7 @@ function createController(params?: {
       }
     },
     getDefaultJumpBlock: () => "start",
+    getViewportHeight: () => viewportHeight,
     getTargetAnchor: (index, block) =>
       getTargetAnchorForItem(
         heights.length,
@@ -118,10 +123,160 @@ function createController(params?: {
 }
 
 describe("jump controller", () => {
+  test("million-row paths sample only the two endpoint windows", () => {
+    const n = 1_000_000;
+    const first = Array.from({ length: 10 }, (_, i) => i);
+    const last = first.map((i) => n - 1 - i);
+    for (const reverse of [false, true]) {
+      const reads: number[] = [];
+      const path = buildJumpPath(
+        n,
+        (i) => {
+          reads.push(i);
+          return 20;
+        },
+        reverse ? n : 0,
+        reverse ? 0 : n,
+        100,
+      );
+      expect(reads).toEqual(
+        reverse ? [...last, ...first] : [...first, ...last],
+      );
+      expect(path.segments).toHaveLength(20);
+      expect(path.totalDistance).toBe(400);
+      for (const [distance, anchor] of [
+        [0, 0],
+        [199, 9.95],
+        [200, n - 10],
+        [201, n - 9.95],
+        [400, n],
+      ] as const) {
+        expect(getAnchorAtDistance(path, distance)).toBeCloseTo(
+          reverse ? n - anchor : anchor,
+        );
+      }
+    }
+  });
+
+  test("a tall row is measured once whether the legs meet or skip pixels", () => {
+    for (const [from, to, total, seam] of [
+      [0.1, 0.8, 350, 0.5],
+      [0, 1, 400, 0.6],
+    ] as const) {
+      let reads = 0;
+      const path = buildJumpPath(
+        1,
+        () => {
+          reads++;
+          return 500;
+        },
+        from,
+        to,
+        100,
+      );
+      expect(reads).toBe(1);
+      expect(path.totalDistance).toBeCloseTo(total);
+      expect(getAnchorAtDistance(path, 200)).toBeCloseTo(seam);
+    }
+  });
+
+  test("collapsed rows count against each leg's row limit", () => {
+    const n = 1_000_000;
+    for (const visible of [0, 10]) {
+      const reads: number[] = [];
+      const path = buildJumpPath(
+        n,
+        (i) => {
+          reads.push(i);
+          return i >= n - visible ? 20 : 0;
+        },
+        0,
+        n,
+        100,
+      );
+      expect(reads).toEqual([
+        ...Array.from({ length: 512 }, (_, i) => i),
+        ...Array.from({ length: visible || 512 }, (_, i) => n - 1 - i),
+      ]);
+      expect(path.segments).toHaveLength(visible);
+      expect(path.totalDistance).toBe(visible * 20);
+      expect(getAnchorAtDistance(path, 100)).toBe(visible ? n - 5 : n);
+    }
+  });
+
+  test("invalid viewports skip measurement and zero height completes immediately", () => {
+    for (const viewport of [0, NaN]) {
+      const path = buildJumpPath(
+        3,
+        () => {
+          throw new Error("unexpected read");
+        },
+        -1,
+        4,
+        viewport,
+      );
+      expect(path).toEqual({
+        startAnchor: 0,
+        targetAnchor: 3,
+        segments: [],
+        totalDistance: 0,
+      });
+    }
+    const h = createController({ viewportHeight: 0 });
+    let completed = 0;
+    h.controller.jumpTo(2, { duration: 200, onComplete: () => completed++ }, 0);
+    expect(h.getState().position).toBe(2);
+    expect(completed).toBe(1);
+    expect(h.controller.finishFrame(false)).toBe(false);
+    expect(completed).toBe(1);
+  });
+
+  for (const collapse of [false, true]) {
+    test(
+      "rebuilding after deletion preserves the deadline (collapsed: " +
+        collapse +
+        ")",
+      () => {
+        const reads: number[] = [];
+        const h = createController({
+          heights: Array(10_000).fill(20),
+          onReadHeight: (i) => reads.push(i),
+        });
+        let completed = 0;
+        h.controller.jumpTo(
+          9000,
+          { duration: 200, onComplete: () => completed++ },
+          0,
+        );
+        h.controller.prepare(50);
+        const before = h.getState();
+        h.setHeights(Array(9999).fill(collapse ? 0 : 20));
+        reads.length = 0;
+        h.controller.handleListStateChange(
+          { type: "delete-finalize", index: 4000, item: {} },
+          50,
+        );
+        expect(completed).toBe(0);
+        if (!collapse) {
+          expect(reads.some((i) => i >= 100 && i < 8900)).toBe(false);
+          expect(h.controller.prepare(50)).toBe(true);
+          expect(h.getState()).toEqual(before);
+          expect(h.controller.prepare(199)).toBe(true);
+        }
+        expect(h.controller.prepare(collapse ? 51 : 200)).toBe(false);
+        expect(h.getState().position).toBe(8999);
+        expect(completed).toBe(0);
+        expect(h.controller.finishFrame(false)).toBe(false);
+        h.controller.finishFrame(false);
+        expect(completed).toBe(1);
+      },
+    );
+  }
+
   test("sampling skips collapsed rows at exact forward and reverse boundaries", () => {
     const heights = [10, 0, 20, 30];
-    const forward = buildJumpPath(4, (i) => heights[i]!, 0, 4);
-    const reverse = buildJumpPath(4, (i) => heights[i]!, 4, 0);
+    const forward = buildJumpPath(4, (i) => heights[i]!, 0, 4, 100);
+    const reverse = buildJumpPath(4, (i) => heights[i]!, 4, 0, 100);
     expect(getAnchorAtDistance(forward, 45)).toBe(3.5);
     expect(getAnchorAtDistance(forward, 10)).toBe(2);
     expect(getAnchorAtDistance(reverse, 50)).toBe(1);

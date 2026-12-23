@@ -5,6 +5,7 @@ import type {
 } from "./virtualized-types";
 
 const CONTROLLED_STATE_OFFSET_EPSILON = 1e-9;
+const MAX_JUMP_ROWS_PER_SIDE = 512;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -54,11 +55,15 @@ export function buildJumpPath(
   readItemHeight: (index: number) => number,
   startAnchor: number,
   targetAnchor: number,
+  viewportHeight: number,
 ): JumpPath {
   const clampedStartAnchor = clamp(startAnchor, 0, itemCount);
   const clampedTargetAnchor = clamp(targetAnchor, 0, itemCount);
+  const budget = 2 * viewportHeight;
   if (
     itemCount <= 0 ||
+    !(budget > 0) ||
+    !Number.isFinite(budget) ||
     !Number.isFinite(clampedStartAnchor) ||
     !Number.isFinite(clampedTargetAnchor) ||
     Math.abs(clampedTargetAnchor - clampedStartAnchor) <= Number.EPSILON
@@ -73,38 +78,96 @@ export function buildJumpPath(
 
   const direction: -1 | 1 = clampedTargetAnchor > clampedStartAnchor ? 1 : -1;
   const segments: JumpPathSegment[] = [];
-  let cursor = clampedStartAnchor;
-  let totalDistance = 0;
+  // Only the row split by the first cut can be visited from both ends.
+  let cutIndex = -1;
+  let cutHeight = 0;
 
-  while (
-    direction > 0 ? cursor < clampedTargetAnchor : cursor > clampedTargetAnchor
-  ) {
-    const index = resolveJumpSegmentIndex(cursor, direction, itemCount);
-    if (index == null) {
-      break;
-    }
+  function appendLeg(
+    from: number,
+    limit: number,
+    step: -1 | 1,
+  ): { cursor: number; distance: number } {
+    let cursor = from;
+    let distance = 0;
+    for (
+      let rows = 0;
+      rows < MAX_JUMP_ROWS_PER_SIDE && cursor !== limit && distance < budget;
+      rows++
+    ) {
+      const index = resolveJumpSegmentIndex(cursor, step, itemCount);
+      if (index == null) break;
+      const next =
+        step > 0 ? Math.min(limit, index + 1) : Math.max(limit, index);
+      const height = index === cutIndex ? cutHeight : readItemHeight(index);
+      if (step === direction) {
+        cutIndex = index;
+        cutHeight = height;
+      }
+      if (!(height > 0) || !Number.isFinite(height)) {
+        cursor = next;
+        continue;
+      }
 
-    const nextCursor =
-      direction > 0
-        ? Math.min(clampedTargetAnchor, index + 1)
-        : Math.max(clampedTargetAnchor, index);
-    if (Math.abs(nextCursor - cursor) <= Number.EPSILON) {
-      cursor = nextCursor;
-      continue;
+      const pixels = Math.abs(next - cursor) * height;
+      const remaining = budget - distance;
+      const anchorEnd =
+        pixels > remaining
+          ? clamp(
+              cursor + step * (remaining / height),
+              Math.min(cursor, next),
+              Math.max(cursor, next),
+            )
+          : next;
+      const distanceEnd = pixels >= remaining ? budget : distance + pixels;
+      if (distanceEnd > distance) {
+        segments.push({
+          anchorStart: cursor,
+          anchorEnd,
+          distanceStart: distance,
+          distanceEnd,
+        });
+      }
+      cursor = anchorEnd;
+      distance = distanceEnd;
     }
+    return { cursor, distance };
+  }
 
-    const height = readItemHeight(index);
-    const distance = height > 0 ? Math.abs(nextCursor - cursor) * height : 0;
-    if (distance > 0) {
-      segments.push({
-        anchorStart: cursor,
-        anchorEnd: nextCursor,
-        distanceStart: totalDistance,
-        distanceEnd: totalDistance + distance,
-      });
-      totalDistance += distance;
+  const head = appendLeg(clampedStartAnchor, clampedTargetAnchor, direction);
+  let totalDistance = head.distance;
+  if (head.cursor !== clampedTargetAnchor) {
+    const split = segments.length;
+    const tail = appendLeg(
+      clampedTargetAnchor,
+      head.cursor,
+      direction === 1 ? -1 : 1,
+    );
+    totalDistance += tail.distance;
+
+    // Reverse only the tail. Both legs share a pixel boundary, not necessarily an anchor.
+    for (
+      let left = split, right = segments.length - 1;
+      left < right;
+      left++, right--
+    ) {
+      const segment = segments[left]!;
+      segments[left] = segments[right]!;
+      segments[right] = segment;
     }
-    cursor = nextCursor;
+    let write = split;
+    for (let i = split; i < segments.length; i++) {
+      const segment = segments[i]!;
+      const start = head.distance + (tail.distance - segment.distanceEnd);
+      const end = head.distance + (tail.distance - segment.distanceStart);
+      if (end <= start) continue;
+      const anchor = segment.anchorStart;
+      segment.anchorStart = segment.anchorEnd;
+      segment.anchorEnd = anchor;
+      segment.distanceStart = start;
+      segment.distanceEnd = end;
+      segments[write++] = segment;
+    }
+    segments.length = write;
   }
 
   return {

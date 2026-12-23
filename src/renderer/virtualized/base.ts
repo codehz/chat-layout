@@ -86,6 +86,7 @@ export abstract class VirtualizedRenderer<
       readAnchor: (state) => this._readAnchor(state, this._readHeight),
       applyAnchor: this._applyAnchor.bind(this),
       getDefaultJumpBlock: this._getDefaultJumpBlock.bind(this),
+      getViewportHeight: () => this._getViewportMetrics().contentHeight,
       getTargetAnchor: this._getTargetAnchor.bind(this),
       clampItemIndex: this._clampItemIndex.bind(this),
       getItemHeight: this._readHeight,
