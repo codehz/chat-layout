@@ -1,4 +1,4 @@
-import type { ListScrollMutation, ListStateChange } from "../list-state";
+import type { ListStateChange } from "../list-state";
 import type { JumpBlock } from "./anchor-model";
 import { AutoFollowState } from "./auto-follow-state";
 import type { NormalizedListState } from "./solver";
@@ -40,7 +40,7 @@ export interface JumpControllerOptions<T extends {}> {
   jumpDurationPerPixel: number;
   getItemCount: () => number;
   readListState: () => ListScrollStateSnapshot;
-  readScrollMutation: () => ListScrollMutation;
+  readExternalScrollVersion: () => number;
   normalizeListState: (state: ListScrollStateSnapshot) => NormalizedListState;
   readAnchor: (state: NormalizedListState) => number;
   applyAnchor: (anchor: number) => void;
@@ -63,7 +63,7 @@ export class JumpController<T extends {}> {
   constructor(options: JumpControllerOptions<T>) {
     this.#options = options;
     this.#lastHandledScrollMutationVersion =
-      this.#options.readScrollMutation().version;
+      this.#options.readExternalScrollVersion();
   }
 
   beforeFrame(): void {
@@ -382,19 +382,16 @@ export class JumpController<T extends {}> {
 
   #syncScrollMutationVersion(): void {
     this.#lastHandledScrollMutationVersion =
-      this.#options.readScrollMutation().version;
+      this.#options.readExternalScrollVersion();
   }
 
   #handlePendingExternalScrollMutation(): boolean {
-    const mutation = this.#options.readScrollMutation();
-    if (mutation.version === this.#lastHandledScrollMutationVersion) {
+    const version = this.#options.readExternalScrollVersion();
+    if (version === this.#lastHandledScrollMutationVersion) {
       return false;
     }
 
-    this.#lastHandledScrollMutationVersion = mutation.version;
-    if (mutation.source !== "external") {
-      return false;
-    }
+    this.#lastHandledScrollMutationVersion = version;
 
     this.#cancelJumpAnimation();
     this.#pendingPostJumpBoundary = undefined;

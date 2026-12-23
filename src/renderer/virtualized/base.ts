@@ -13,10 +13,10 @@ import {
   type ListScrollCommand,
   ListState,
   type ListStateChange,
+  readExternalScrollVersion,
   readInternalListScrollCommandTime,
   readInternalListStateChangeSnapshot,
   readInternalListStateChangeTime,
-  readListScrollMutation,
   type ScrollToOptions,
   writeInternalListScrollState,
 } from "../list-state";
@@ -85,7 +85,8 @@ export abstract class VirtualizedRenderer<
       jumpDurationPerPixel: VirtualizedRenderer.JUMP_DURATION_PER_PIXEL,
       getItemCount: () => this.items.length,
       readListState: this._readListState.bind(this),
-      readScrollMutation: () => readListScrollMutation(this.options.list),
+      readExternalScrollVersion: () =>
+        readExternalScrollVersion(this.options.list),
       normalizeListState: this._normalizeListState.bind(this),
       readAnchor: (state) =>
         this._readAnchor(state, this._getItemHeight.bind(this)),

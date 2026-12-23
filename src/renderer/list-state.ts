@@ -106,16 +106,6 @@ export type ListScrollCommand =
 
 export type ListScrollMutationSource = "external" | "internal";
 
-export type ListScrollMutation = {
-  version: number;
-  source: ListScrollMutationSource;
-};
-
-type MutableListScrollMutation = {
-  version: number;
-  source: ListScrollMutationSource;
-};
-
 const listStateChangeQueues = new WeakMap<
   ListState<{}>,
   ListStateChange<{}>[]
@@ -125,10 +115,7 @@ const listScrollCommandQueues = new WeakMap<
   ListScrollCommand[]
 >();
 
-const listScrollMutations = new WeakMap<
-  ListState<{}>,
-  MutableListScrollMutation
->();
+const externalScrollVersions = new WeakMap<object, number>();
 
 type ListScrollStatePatch = {
   position?: number | undefined;
@@ -177,37 +164,10 @@ function normalizeOffset(value: number): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-function getListScrollMutationRecord(
-  list: ListState<{}>,
-): MutableListScrollMutation {
-  let record = listScrollMutations.get(list);
-  if (record == null) {
-    record = {
-      version: 0,
-      source: "internal",
-    };
-    listScrollMutations.set(list, record);
-  }
-  return record;
-}
-
-function markListScrollMutation(
-  list: ListState<{}>,
-  source: ListScrollMutationSource,
-): void {
-  const record = getListScrollMutationRecord(list);
-  record.version += 1;
-  record.source = source;
-}
-
-export function readListScrollMutation<T extends {}>(
+export function readExternalScrollVersion<T extends {}>(
   list: ListState<T>,
-): ListScrollMutation {
-  const record = getListScrollMutationRecord(list as unknown as ListState<{}>);
-  return {
-    version: record.version,
-    source: record.source,
-  };
+): number {
+  return externalScrollVersions.get(list) ?? 0;
 }
 
 export function writeInternalListScrollState<T extends {}>(
@@ -606,10 +566,8 @@ export class ListState<T extends {}> {
       }
     }
 
-    if (!changed) {
-      return;
+    if (changed && source === "external") {
+      externalScrollVersions.set(this, readExternalScrollVersion(this) + 1);
     }
-
-    markListScrollMutation(this as unknown as ListState<{}>, source);
   }
 }

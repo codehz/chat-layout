@@ -17,6 +17,23 @@ import {
 type C = CanvasRenderingContext2D;
 
 describe("virtualized visible window", () => {
+  test("a prepend cannot hide a manual scroll during a jump", () => {
+    const list = new ListState([40, 40, 40, 40, 40]);
+    const renderer = createListRenderer(80, {
+      list,
+      renderItem: (height) => createNode(height),
+    });
+    renderer.render();
+    list.scrollToBottom({ duration: 400 });
+    renderer.render();
+    const offset = list.offset;
+    list.applyScroll(-10);
+    list.unshift(30);
+    expect(renderer.render()).toBe(false);
+    expect(list.position).toBe(1);
+    expect(list.offset).toBeCloseTo(offset - 10);
+  });
+
   for (const anchorMode of ["top", "bottom"] as const) {
     test(`${anchorMode} clamps large scrolls and reverses without residual offset`, () => {
       const list = new ListState([40, 40, 40, 40, 40]);

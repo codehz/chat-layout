@@ -23,10 +23,7 @@ function createController(params?: {
 }) {
   let heights = params?.heights ?? [20, 20, 20];
   let state: State = params?.state ?? { position: 0, offset: 0 };
-  let scrollMutation = {
-    version: 0,
-    source: "internal" as ScrollMutationSource,
-  };
+  let externalVersion = 0;
   const viewportHeight = params?.viewportHeight ?? 100;
   const getHeight = (index: number) => heights[index] ?? 0;
   const writeState = (nextState: State, source: ScrollMutationSource) => {
@@ -36,10 +33,7 @@ function createController(params?: {
     if (!positionChanged && !offsetChanged) {
       return;
     }
-    scrollMutation = {
-      version: scrollMutation.version + 1,
-      source,
-    };
+    if (source === "external") externalVersion++;
   };
   const controller = new JumpController({
     minJumpDuration: 160,
@@ -47,7 +41,7 @@ function createController(params?: {
     jumpDurationPerPixel: 0.7,
     getItemCount: () => heights.length,
     readListState: () => ({ ...state }),
-    readScrollMutation: () => ({ ...scrollMutation }),
+    readExternalScrollVersion: () => externalVersion,
     normalizeListState: (nextState) => ({
       position:
         typeof nextState.position === "number" &&
