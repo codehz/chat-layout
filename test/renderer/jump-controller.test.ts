@@ -163,6 +163,32 @@ describe("jump controller", () => {
     }
   });
 
+  test("prepends and deletions preserve the moving anchor and destination", () => {
+    const h = createController({
+      heights: [20, 20, 20, 20, 20],
+      viewportHeight: 20,
+    });
+    h.controller.jumpTo(4, { duration: 200 }, 0);
+    h.controller.prepare(100);
+    expect(h.getState().position).toBe(2);
+    h.setHeights([30, 10, 20, 20, 20, 20, 20]);
+    h.controller.handleListStateChange(
+      { type: "unshift", count: 2, animation: undefined },
+      100,
+    );
+    h.controller.prepare(100);
+    expect(h.getState().position).toBe(4);
+    h.setHeights([10, 20, 20, 20, 20, 20]);
+    h.controller.handleListStateChange(
+      { type: "delete-finalize", index: 0, item: {} },
+      100,
+    );
+    h.controller.prepare(100);
+    expect(h.getState().position).toBe(3);
+    h.controller.prepare(200);
+    expect(h.getState().position).toBe(5);
+  });
+
   test("internal scroll-state mutations do not get misclassified as manual scroll", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);

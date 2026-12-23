@@ -1,4 +1,5 @@
 import type { HitTest } from "../../types";
+import type { JumpBlock } from "./anchor-model";
 
 /** Scroll position snapshot used to detect external state changes. */
 export type ListScrollStateSnapshot = {
@@ -32,6 +33,9 @@ export type JumpPath = {
 /** Tracks an in-progress programmatic jump animation. */
 export type JumpAnimation = {
   path: JumpPath;
+  prepended: number;
+  targetIndex: number;
+  block: JumpBlock;
   startTime: number;
   duration: number;
   needsMoreFrames: boolean;

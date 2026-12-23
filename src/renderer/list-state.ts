@@ -56,6 +56,7 @@ type ListDeleteChange<T extends {}> = {
 
 type ListDeleteFinalizeChange<T extends {}> = {
   type: "delete-finalize";
+  index: number;
   item: T;
 };
 
@@ -512,6 +513,7 @@ export class ListState<T extends {}> {
     }
     enqueueListStateChange(this, {
       type: "delete-finalize",
+      index,
       item,
     });
   }

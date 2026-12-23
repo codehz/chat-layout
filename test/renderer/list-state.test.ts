@@ -62,6 +62,7 @@ describe("ListState item identity", () => {
     expect(changes).toEqual([
       {
         type: "delete-finalize",
+        index: 0,
         item: first,
       },
     ]);

@@ -28,9 +28,9 @@ function sampleAnchor(animation: JumpAnimation, now: number): number {
   const progress = getProgress(animation.startTime, animation.duration, now);
   animation.needsMoreFrames = progress < 1;
   const eased = progress >= 1 ? 1 : smoothstep(progress);
-  return getAnchorAtDistance(
-    animation.path,
-    animation.path.totalDistance * eased,
+  return (
+    animation.prepended +
+    getAnchorAtDistance(animation.path, animation.path.totalDistance * eased)
   );
 }
 
@@ -204,6 +204,34 @@ export class JumpController<T extends {}> {
         this.#follow.resetObservations();
         this.#syncScrollMutationVersion();
         return change;
+      case "delete-finalize": {
+        const animation = this.#jumpAnimation;
+        if (!animation || this.#handlePendingExternalScrollMutation())
+          return change;
+        if (change.index === animation.targetIndex) {
+          this.#cancelJumpAnimation();
+          this.#pendingPostJumpBoundary = undefined;
+          this.#follow.requestRecompute();
+          return change;
+        }
+        const anchor = sampleAnchor(animation, now);
+        const start =
+          anchor <= change.index ? anchor : Math.max(change.index, anchor - 1);
+        if (change.index < animation.targetIndex) animation.targetIndex--;
+        animation.path = buildJumpPath(
+          this.#options.getItemCount(),
+          this.#options.getItemHeight,
+          start,
+          this.#options.getTargetAnchor(animation.targetIndex, animation.block),
+        );
+        animation.prepended = 0;
+        animation.duration = Math.max(
+          0,
+          animation.startTime + animation.duration - now,
+        );
+        animation.startTime = now;
+        return change;
+      }
       case "push":
       case "unshift":
         return this.#handleBoundaryInsert(change, now);
@@ -219,6 +247,11 @@ export class JumpController<T extends {}> {
     if (this.#handlePendingExternalScrollMutation()) {
       return change;
     }
+    if (change.type === "unshift" && this.#jumpAnimation) {
+      // Keep the original distance curve; every row moved by the same count.
+      this.#jumpAnimation.prepended += change.count;
+      this.#jumpAnimation.targetIndex += change.count;
+    }
     this.#follow.reconcileAfterSettle = false;
     const boundary = change.type === "push" ? "bottom" : "top";
     if (this.#pendingPostJumpBoundary === boundary) {
@@ -229,10 +262,7 @@ export class JumpController<T extends {}> {
       return change;
     }
     this.#pendingPostJumpBoundary = undefined;
-    this.#materializeAnimatedAnchor(
-      now,
-      change.type === "unshift" ? change.count : 0,
-    );
+    this.#materializeAnimatedAnchor(now);
     this.#startJumpToIndex(
       boundary === "bottom" ? this.#options.getItemCount() - 1 : 0,
       {
@@ -300,6 +330,9 @@ export class JumpController<T extends {}> {
 
     this.#jumpAnimation = {
       path,
+      prepended: 0,
+      targetIndex,
+      block: targetBlock,
       startTime: now,
       duration,
       needsMoreFrames: true,
@@ -324,12 +357,12 @@ export class JumpController<T extends {}> {
     return undefined;
   }
 
-  #materializeAnimatedAnchor(now: number, insertedBefore = 0): void {
+  #materializeAnimatedAnchor(now: number): void {
     const animation = this.#jumpAnimation;
     if (animation == null) {
       return;
     }
-    const anchor = sampleAnchor(animation, now) + insertedBefore;
+    const anchor = sampleAnchor(animation, now);
     this.#cancelJumpAnimation();
     this.#options.applyAnchor(anchor);
   }
