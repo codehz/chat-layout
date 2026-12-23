@@ -17,5 +17,5 @@
     "example": "bun --hot example/index.ts",
     "prepare": "husky"
   },
-  "version": "1.4.0-1"
+  "version": "1.4.0-2"
 }
