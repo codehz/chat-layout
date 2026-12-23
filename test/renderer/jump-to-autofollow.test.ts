@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { ListView } from "@src/renderer/virtualized/list";
 import type { RenderFeedback } from "@src/types";
 import { mockPerformanceNow } from "@test/helpers/graphics";
 import { createNode } from "@test/helpers/renderer-fixtures";
@@ -7,6 +8,7 @@ import {
   createFeedback,
   createHeightItems,
   createListRenderer as createRenderer,
+  type HeightItem,
 } from "@test/helpers/virtualized-fixtures";
 
 function createHeightRenderer(
@@ -25,6 +27,114 @@ function createHeightRenderer(
 }
 
 describe("scrollTo auto-follow", () => {
+  for (const mode of ["top", "bottom"] as const) {
+    const edge = mode === "top" ? "bottom" : "top";
+    const direction = mode === "top" ? -1 : 1;
+    const make = () => createHeightRenderer(100, mode, [40, 40, 40, 40]);
+    const insert = (list: ListView<HeightItem, number>, follow = true) => {
+      const items = createHeightItems([30]);
+      if (mode === "top") list.append(items, { follow });
+      else list.prepend(items, { follow });
+    };
+    const check = (list: ListView<HeightItem, number>, pinned: boolean) => {
+      const frame = list.render();
+      expect(mode === "top" ? frame.canFollowBottom : frame.canFollowTop).toBe(
+        pinned,
+      );
+      if (pinned)
+        expect(mode === "top" ? frame.end : frame.start).toBeCloseTo(
+          mode === "top" ? list.length : 0,
+        );
+    };
+
+    test(`${edge}: pending scroll uses the old boundary with or without hit testing`, () => {
+      for (const hit of [false, true]) {
+        const list = make();
+        list.render();
+        list.scrollBy(direction * 60);
+        list.scrollBy(10);
+        list.scrollBy(-10 + 1e-10);
+        if (hit) list.hitTest({ x: 1, y: 1, type: "click" });
+        insert(list);
+        check(list, true);
+        list.scrollBy(-direction * 10);
+        insert(list);
+        check(list, false);
+        list.scrollBy(direction * 50);
+        insert(list);
+        check(list, true);
+      }
+    });
+
+    test(`${edge}: replacement and non-follow inserts discard stale intent`, () => {
+      const list = make();
+      list.render();
+      list.scrollTo({ edge });
+      list.replace(createHeightItems([40, 40, 40, 40]));
+      insert(list);
+      check(list, false);
+      list.scrollTo({ edge });
+      list.render();
+      insert(list, false);
+      insert(list);
+      check(list, false);
+    });
+
+    test(`${edge}: viewport and padding changes refresh intent before insertion`, () => {
+      const list = make();
+      list.render();
+      list.scrollBy(direction * 40);
+      check(list, false);
+      const canvas = list.renderer.graphics.canvas as unknown as {
+        clientHeight: number;
+      };
+      canvas.clientHeight = 120;
+      insert(list);
+      check(list, true);
+      list.configure({ padding: { bottom: 20 } });
+      check(list, false);
+      list.configure({ padding: { bottom: 0 } });
+      check(list, true);
+    });
+
+    test(`${edge}: subpixel noise does not cancel a moving boundary target`, () => {
+      const clock = { current: 0 };
+      const restore = mockPerformanceNow(clock);
+      try {
+        const list = make();
+        list.render();
+        list.scrollTo({ edge }, { duration: 200 });
+        clock.current = 50;
+        list.render();
+        list.scrollBy(1e-10);
+        insert(list);
+        check(list, true);
+      } finally {
+        restore();
+      }
+    });
+
+    test(`${edge}: jump releases the opposite edge and settles against current geometry`, () => {
+      const clock = { current: 0 };
+      const restore = mockPerformanceNow(clock);
+      try {
+        const list = make();
+        list.render();
+        list.scrollTo({ edge }, { duration: 200 });
+        list.render();
+        list.configure({ padding: { top: 15.25 } });
+        clock.current = 200;
+        check(list, true);
+        const frame = list.render();
+        expect(
+          mode === "top" ? frame.canFollowTop : frame.canFollowBottom,
+        ).toBe(false);
+      } finally {
+        restore();
+      }
+    });
+  }
+
   test("scrollToBottom arms bottom auto-follow before the first render", () => {
     const now = { current: 0 };
     const restoreNow = mockPerformanceNow(now);
@@ -660,7 +770,8 @@ describe("scrollTo auto-follow", () => {
         renderer.render();
       }
 
-      list.scrollBy(-10);
+      // Positive content translation moves away from the bottom.
+      list.scrollBy(10);
       const expectedPosition = list.model.position;
       const expectedOffset = list.model.offset;
 
@@ -992,7 +1103,7 @@ describe("scrollTo auto-follow", () => {
       const first = createHeightRenderer(100, "top", [40, 40, 40, 40]);
       const expected = createHeightRenderer(100, "top", [40, 40, 40, 40]);
 
-      const run = (list: typeof first, follow: boolean) => {
+      const run = (list: typeof first, follow: boolean, delta: number) => {
         now.current = 0;
         list.renderer.render();
         list.scrollTo({ edge: "bottom" }, { duration: 200 });
@@ -1000,7 +1111,7 @@ describe("scrollTo auto-follow", () => {
         now.current = 100;
         list.renderer.render();
 
-        list.scrollBy(-25);
+        list.scrollBy(delta);
         const head = list.at(0)!;
         list.remove(head.key);
         list.append(createHeightItems([20]), { duration: 200, follow });
@@ -1015,10 +1126,17 @@ describe("scrollTo auto-follow", () => {
         };
       };
 
-      const actual = run(first, true);
-      const control = run(expected, false);
+      const actual = run(first, true, 25);
+      const control = run(expected, false, 25);
       expect(actual.position).toBe(control.position);
       expect(actual.offset).toBeCloseTo(control.offset);
+
+      // Scrolling the other way overshoots the shorter list's old boundary.
+      const pinned = createHeightRenderer(100, "top", [40, 40, 40, 40]);
+      run(pinned, true, -25);
+      const frame = pinned.render();
+      expect(frame.canFollowBottom).toBe(true);
+      expect(frame.end).toBeCloseTo(pinned.length);
     } finally {
       restoreNow();
     }

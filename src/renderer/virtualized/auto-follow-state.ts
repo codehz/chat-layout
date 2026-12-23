@@ -30,7 +30,15 @@ export class AutoFollowState {
     return { top: this.#edges.top.latched, bottom: this.#edges.bottom.latched };
   }
 
+  needsSync(boundary: AutoFollowBoundary): boolean {
+    const edge = this.#edges[boundary];
+    return edge.recompute || edge.invalidated || edge.observers > 0;
+  }
+
   arm(boundary: AutoFollowBoundary): void {
+    if (!this.#bothRendered) {
+      this.#edges[boundary === "top" ? "bottom" : "top"].latched = false;
+    }
     const edge = this.#edges[boundary];
     edge.latched = true;
     edge.recompute = false;
@@ -56,9 +64,12 @@ export class AutoFollowState {
     for (const boundary of boundaries) this.#edges[boundary].recompute = true;
   }
 
-  resetObservations(): void {
+  reset(): void {
+    this.#bothRendered = false;
+    this.#lastArmed = undefined;
     for (const boundary of boundaries) {
       const edge = this.#edges[boundary];
+      edge.latched = false;
       edge.observers = 0;
       edge.invalidated = false;
     }
@@ -112,19 +123,18 @@ export class AutoFollowState {
     for (const boundary of boundaries) {
       if (boundary === options.protectedBoundary) continue;
       const edge = this.#edges[boundary];
-      if (
-        promote ||
-        demote ||
-        edge.observers > 0 ||
-        edge.invalidated ||
-        edge.recompute
-      ) {
+      if (promote || demote || this.needsSync(boundary)) {
         edge.latched = rendered[boundary];
         edge.invalidated = false;
         edge.recompute = false;
       }
     }
 
+    // A pending recompute can see the departure edge during a long jump.
+    const target = options.protectedBoundary;
+    if (!both && target && this.#edges[target].latched) {
+      this.#edges[target === "top" ? "bottom" : "top"].latched = false;
+    }
     const { top, bottom } = this.#edges;
     if (top.latched !== bottom.latched)
       this.#lastArmed = top.latched ? "top" : "bottom";

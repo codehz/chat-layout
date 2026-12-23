@@ -3,6 +3,31 @@ import { clamp } from "./virtualized-animation";
 
 export type JumpBlock = "start" | "center" | "end";
 
+/** Preserve pixel precision at rest: never pack the offset into a large index. */
+export function boundaryState(
+  count: number,
+  index: number,
+  edge: "top" | "bottom",
+  mode: ResolvedListLayoutOptions["anchorMode"],
+  viewportHeight: number,
+  heightAt: ReadItemHeight,
+): NormalizedListState {
+  if (edge === mode) return { position: index, offset: 0 };
+  const step = mode === "top" ? -1 : 1;
+  let remaining = viewportHeight;
+  for (
+    let position = index;
+    position >= 0 && position < count;
+    position += step
+  ) {
+    remaining -= heightAt(position);
+    if (remaining <= 0) {
+      return { position, offset: -step * remaining || 0 };
+    }
+  }
+  return { position: mode === "top" ? 0 : count - 1, offset: 0 };
+}
+
 type ReadItemHeight = (index: number) => number;
 
 export function clampItemIndex(index: number, itemCount: number): number {

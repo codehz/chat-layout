@@ -319,6 +319,14 @@ export class ListController<
   ) {
     this.#write(() => {
       if (!items.length) return false;
+      if (options?.follow) {
+        try {
+          this.renderer.prepareFollowInsert(side);
+        } catch (error) {
+          this.#recover();
+          throw error;
+        }
+      }
       this.model.insert(side, items, options, this.renderer.cancelExit);
       return true;
     });

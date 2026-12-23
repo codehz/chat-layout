@@ -121,6 +121,11 @@ export function handleTransitionStateChange<
         return;
       }
       for (const entry of plan) {
+        if (!change.animation?.follow) {
+          const edge = change.type === "push" ? "bottom" : "top";
+          entry.transition.observedAutoFollowBoundary = edge;
+          lifecycle.beginAutoFollowBoundaryObservation(edge);
+        }
         endTransitionAutoFollowObservation(
           store.set(entry.item, entry.transition),
           lifecycle,

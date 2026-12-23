@@ -50,7 +50,7 @@ list.append([nextMessage], { duration: 220 });
 list.prepend([olderMessage], { duration: 220 });
 ```
 
-`follow: true` follows the insertion edge only when the list is pinned there.
+`follow: true` follows the insertion edge when pinned there **before** the insertion. A pending `scrollBy` or viewport resize is taken into account even if you haven't rendered yet. An explicit `scrollTo({ edge })` selects that edge immediately, so incoming messages can retarget the jump while it animates. `replace` starts a fresh follow decision using the replacement list's scroll position.
 
 ```ts
 list.append([nextMessage], { follow: true, duration: 220 });

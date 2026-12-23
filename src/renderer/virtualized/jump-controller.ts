@@ -10,6 +10,7 @@ import {
   getProgress,
   smoothstep,
 } from "./virtualized-animation";
+import { VIEWPORT_BOUNDARY_EPSILON } from "./virtualized-types";
 import type {
   AutoFollowBoundary,
   AutoFollowCapabilities,
@@ -40,6 +41,7 @@ export interface JumpControllerOptions<T extends {}> {
   applyAnchor: (anchor: number) => void;
   getDefaultJumpBlock: () => JumpBlock;
   getViewportHeight: () => number;
+  applyBoundary: (index: number, edge: AutoFollowBoundary) => void;
   getTargetAnchor: (index: number, block: JumpBlock) => number;
   clampItemIndex: (index: number) => number;
   getItemHeight: (index: number) => number;
@@ -51,7 +53,10 @@ export class JumpController<T extends {}> {
 
   readonly #follow = new AutoFollowState();
   #lastViewportWidth: number | undefined;
+  #lastContentTop = 0;
+  #lastContentBottom = 0;
   #lastHandledScrollMutationVersion: number;
+  #lastCommitted: ListScrollStateSnapshot | undefined;
   #jumpAnimation: JumpAnimation | undefined;
   #jumpBoundaryTarget: AutoFollowBoundary | undefined;
   #pendingPostJumpBoundary: AutoFollowBoundary | undefined;
@@ -68,19 +73,26 @@ export class JumpController<T extends {}> {
     this.#handlePendingExternalScrollMutation();
   }
 
-  noteViewportWidth(width: number): void {
-    if (!Number.isFinite(width)) {
+  noteViewport(width: number, top: number, bottom: number): void {
+    if (
+      width === this.#lastViewportWidth &&
+      top === this.#lastContentTop &&
+      bottom === this.#lastContentBottom
+    )
       return;
-    }
-    if (this.#lastViewportWidth == null) {
-      this.#lastViewportWidth = width;
-      return;
-    }
-    if (Object.is(this.#lastViewportWidth, width)) {
-      return;
-    }
+    if (this.#lastViewportWidth != null) this.#follow.requestRecompute();
     this.#lastViewportWidth = width;
-    this.#follow.requestRecompute();
+    this.#lastContentTop = top;
+    this.#lastContentBottom = bottom;
+  }
+
+  /** Resolve dirty intent against the old list, never the newly inserted row. */
+  needsPreInsertSync(boundary: AutoFollowBoundary): boolean {
+    this.#handlePendingExternalScrollMutation();
+    return (
+      boundary !== this.#pendingPostJumpBoundary &&
+      this.#follow.needsSync(boundary)
+    );
   }
 
   prepare(now: number): boolean {
@@ -96,10 +108,15 @@ export class JumpController<T extends {}> {
       return false;
     }
 
-    this.#options.applyAnchor(sampleAnchor(animation, now));
-    if (!animation.needsMoreFrames) {
-      this.#settleCompletedJump();
+    const anchor = sampleAnchor(animation, now);
+    const edge = this.#pendingPostJumpBoundary;
+    if (!animation.needsMoreFrames && edge != null) {
+      // The path is a visual interpolation, not the final geometry.
+      this.#options.applyBoundary(animation.targetIndex, edge);
+    } else {
+      this.#options.applyAnchor(anchor);
     }
+    if (!animation.needsMoreFrames) this.#settleCompletedJump();
     return animation.needsMoreFrames;
   }
 
@@ -121,11 +138,12 @@ export class JumpController<T extends {}> {
   }
 
   commit(state: ListScrollStateSnapshot): void {
-    void state;
+    this.#lastCommitted = state;
     this.#syncScrollMutationVersion();
   }
 
   jumpTo(index: number, options: JumpOptions = {}, now = getNow()): void {
+    this.#handlePendingExternalScrollMutation();
     this.#follow.reconcileAfterSettle = false;
     this.#staleFollowAfterExternalScroll = false;
     this.#pendingPostJumpBoundary = undefined;
@@ -141,10 +159,10 @@ export class JumpController<T extends {}> {
     options: ScrollOptions = {},
     now = getNow(),
   ): void {
+    this.#handlePendingExternalScrollMutation();
     this.#follow.reconcileAfterSettle = false;
     this.#staleFollowAfterExternalScroll = false;
     this.#pendingPostJumpBoundary = undefined;
-    this.#follow.arm(boundary);
     if (this.#options.getItemCount() === 0) {
       this.#cancelJumpAnimation();
       return;
@@ -154,6 +172,7 @@ export class JumpController<T extends {}> {
       this.#cancelJumpAnimation();
       return;
     }
+    this.#follow.arm(boundary);
     this.#startJumpToIndex(
       targetIndex,
       {
@@ -179,10 +198,8 @@ export class JumpController<T extends {}> {
   recomputeAutoFollowCapabilities(
     capabilities: AutoFollowCapabilities,
   ): AutoFollowCapabilities {
-    const protectedBoundary =
-      this.#jumpAnimation != null ? this.#jumpBoundaryTarget : undefined;
     const snap = this.#follow.update(capabilities, {
-      protectedBoundary,
+      protectedBoundary: this.#pendingPostJumpBoundary,
       allowReconcile: this.#jumpAnimation == null,
     });
     this.#staleFollowAfterExternalScroll = false;
@@ -206,7 +223,9 @@ export class JumpController<T extends {}> {
       case "reset":
       case "set":
         this.#cancelJumpAnimation();
-        this.#follow.resetObservations();
+        this.#follow.reset();
+        this.#lastCommitted = undefined;
+        this.#staleFollowAfterExternalScroll = false;
         this.#syncScrollMutationVersion();
         return change;
       case "delete": {
@@ -277,6 +296,7 @@ export class JumpController<T extends {}> {
       this.#pendingPostJumpBoundary = undefined;
     }
     if (!change.animation?.follow || !this.#follow.followInsert(boundary)) {
+      this.#follow.invalidate(boundary);
       return change;
     }
     this.#follow.reconcileAfterSettle = false;
@@ -333,22 +353,28 @@ export class JumpController<T extends {}> {
     const currentState = this.#options.normalizeListState(
       this.#options.readListState(),
     );
-    const targetAnchor = this.#options.getTargetAnchor(
-      targetIndex,
-      targetBlock,
-    );
-
-    const finishImmediately = () => {
-      this.#cancelJumpAnimation();
-      this.#options.applyAnchor(targetAnchor);
-      if (settleBoundary != null) this.#follow.arm(settleBoundary);
-      options.onComplete?.();
-    };
     const duration = Math.min(
       normalizeDuration(options.duration),
       MAX_JUMP_DURATION,
     );
+
+    const finishImmediately = (anchor?: number) => {
+      this.#cancelJumpAnimation();
+      if (settleBoundary != null) {
+        this.#options.applyBoundary(targetIndex, settleBoundary);
+        this.#follow.arm(settleBoundary);
+      } else {
+        this.#options.applyAnchor(
+          anchor ?? this.#options.getTargetAnchor(targetIndex, targetBlock),
+        );
+      }
+      options.onComplete?.();
+    };
     if (duration <= 0) return finishImmediately();
+    const targetAnchor = this.#options.getTargetAnchor(
+      targetIndex,
+      targetBlock,
+    );
     const startAnchor = this.#options.readAnchor(currentState);
     if (!Number.isFinite(startAnchor)) return finishImmediately();
 
@@ -360,8 +386,8 @@ export class JumpController<T extends {}> {
       this.#options.getViewportHeight(),
     );
 
-    if (path.totalDistance <= Number.EPSILON) {
-      return finishImmediately();
+    if (path.totalDistance <= VIEWPORT_BOUNDARY_EPSILON) {
+      return finishImmediately(targetAnchor);
     }
 
     this.#pendingPostJumpBoundary = settleBoundary;
@@ -433,6 +459,16 @@ export class JumpController<T extends {}> {
 
     this.#lastHandledScrollMutationVersion = version;
 
+    // Compare the net input since the last commit, not individual wheel deltas.
+    if (this.#jumpAnimation && this.#lastCommitted) {
+      const current = this.#options.readListState();
+      if (
+        current.position === this.#lastCommitted.position &&
+        Math.abs(current.offset - this.#lastCommitted.offset) <=
+          VIEWPORT_BOUNDARY_EPSILON
+      )
+        return false;
+    }
     this.#cancelJumpAnimation();
     this.#follow.requestRecompute();
     this.#staleFollowAfterExternalScroll = true;

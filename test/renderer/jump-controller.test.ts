@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   applyAnchorToState,
+  boundaryState,
   clampItemIndex,
   getTargetAnchorForItem,
   readAnchorFromState,
@@ -64,6 +65,18 @@ function createController(params?: {
     }),
     readAnchor: (normalizedState) =>
       readAnchorFromState(heights.length, normalizedState, "top", getHeight),
+    applyBoundary: (index, edge) => {
+      const next = boundaryState(
+        heights.length,
+        index,
+        edge,
+        "top",
+        viewportHeight,
+        getHeight,
+      );
+      writeState(next, "internal");
+      controller.commit(next);
+    },
     applyAnchor: (anchor) => {
       const nextState = applyAnchorToState(
         heights.length,
@@ -123,6 +136,13 @@ function createController(params?: {
 }
 
 describe("jump controller", () => {
+  test("boundary offsets retain subpixel precision at large indices", () => {
+    const index = 2 ** 24;
+    expect(
+      boundaryState(index + 1, index, "bottom", "top", 1024, () => 1536),
+    ).toEqual({ position: index, offset: -512 });
+  });
+
   test("million-row paths sample only the two endpoint windows", () => {
     const n = 1_000_000;
     const first = Array.from({ length: 10 }, (_, i) => i);
@@ -326,7 +346,7 @@ describe("jump controller", () => {
       now.current = 100;
       expect(harness.controller.prepare(now.current)).toBe(false);
       expect(harness.controller.getAutoFollowCapabilities()).toEqual({
-        top: true,
+        top: false,
         bottom: true,
       });
       expect(harness.controller.finishFrame(false)).toBe(false);
@@ -390,7 +410,7 @@ describe("jump controller", () => {
       now.current = 200;
       expect(harness.controller.prepare(now.current)).toBe(false);
       expect(harness.controller.getAutoFollowCapabilities()).toEqual({
-        top: true,
+        top: false,
         bottom: true,
       });
       expect(harness.controller.finishFrame(false)).toBe(false);

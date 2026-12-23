@@ -7,11 +7,8 @@ import {
 import { BaseRenderer } from "../base";
 import type { ListKey, ListState, ListStateChange } from "../list-state";
 import { type MemoizedItemFactory, memoRenderItemBy } from "../memo";
-import { clampItemIndex, type JumpBlock } from "./anchor-model";
-import {
-  type PreparedFrameSession,
-  prepareFrameSession,
-} from "./frame-session";
+import { boundaryState, clampItemIndex, type JumpBlock } from "./anchor-model";
+import { prepareFrameSession } from "./frame-session";
 import { JumpController } from "./jump-controller";
 import type {
   ListViewportMetrics,
@@ -85,6 +82,17 @@ export abstract class VirtualizedRenderer<
       normalizeListState: this._normalizeListState.bind(this),
       readAnchor: (state) => this._readAnchor(state, this._readHeight),
       applyAnchor: this._applyAnchor.bind(this),
+      applyBoundary: (index, edge) =>
+        this._commitListState(
+          boundaryState(
+            this.list.length,
+            index,
+            edge,
+            this._getLayoutOptions().anchorMode,
+            this._getViewportMetrics().contentHeight,
+            this._readHeight,
+          ),
+        ),
       getDefaultJumpBlock: this._getDefaultJumpBlock.bind(this),
       getViewportHeight: () => this._getViewportMetrics().contentHeight,
       getTargetAnchor: this._getTargetAnchor.bind(this),
@@ -103,11 +111,31 @@ export abstract class VirtualizedRenderer<
     return this.list.offset;
   }
 
-  #prepareVisibleFrame(now: number): {
-    frame: PreparedFrameSession<VirtualizedResolvedItem>;
-    autoFollowCapabilities: AutoFollowCapabilities;
-  } {
-    const frame = prepareFrameSession<VirtualizedResolvedItem>({
+  #noteViewport() {
+    const { contentTop, contentBottom } = this._getViewportMetrics();
+    this.#jumpController.noteViewport(
+      this.graphics.canvas.clientWidth,
+      contentTop,
+      contentBottom,
+    );
+  }
+
+  prepareFollowInsert(side: "push" | "unshift") {
+    this.#noteViewport();
+    if (
+      !this.#jumpController.needsPreInsertSync(
+        side === "push" ? "bottom" : "top",
+      )
+    )
+      return;
+    const { window } = this._resolveVisibleWindow(this.#now);
+    this.#jumpController.recomputeAutoFollowCapabilities(
+      this._readAutoFollowCapabilities(window),
+    );
+  }
+
+  #prepareVisibleFrame(now: number) {
+    return prepareFrameSession<VirtualizedResolvedItem>({
       now,
       resolveVisibleWindow: (frameNow) => this._resolveVisibleWindow(frameNow),
       captureVisibleItemSnapshot: (solution) =>
@@ -115,11 +143,6 @@ export abstract class VirtualizedRenderer<
       pruneTransitionAnimations: (window, frameNow) =>
         this._pruneTransitionAnimations(window, frameNow),
     });
-    const autoFollowCapabilities =
-      this.#jumpController.recomputeAutoFollowCapabilities(
-        this._readAutoFollowCapabilities(frame.solution.window),
-      );
-    return { frame, autoFollowCapabilities };
   }
   /** Renders the current visible window. */
   render(feedback?: RenderFeedback): boolean {
@@ -137,14 +160,18 @@ export abstract class VirtualizedRenderer<
   }
 
   #renderFrame(now: number, feedback?: RenderFeedback): boolean {
-    this.#jumpController.noteViewportWidth(this.graphics.canvas.clientWidth);
+    this.#noteViewport();
     this.#jumpController.beforeFrame();
     const keepAnimating = this._prepareRender(now);
     const { clientWidth: viewportWidth, clientHeight: viewportHeight } =
       this.graphics.canvas;
     this.graphics.clearRect(0, 0, viewportWidth, viewportHeight);
 
-    const { frame, autoFollowCapabilities } = this.#prepareVisibleFrame(now);
+    const frame = this.#prepareVisibleFrame(now);
+    const autoFollowCapabilities =
+      this.#jumpController.recomputeAutoFollowCapabilities(
+        this._readAutoFollowCapabilities(frame.solution.window),
+      );
     const requestRedraw = this._renderVisibleWindow(
       frame.solution.window,
       feedback,
@@ -166,10 +193,9 @@ export abstract class VirtualizedRenderer<
   hittest(test: HitTest): boolean {
     const now = getNow();
     this.beginMutation(now);
-    this.#jumpController.noteViewportWidth(this.graphics.canvas.clientWidth);
     this.#jumpController.beforeFrame();
     this.#transitionController.settle(now, this.#lifecycle);
-    const { frame } = this.#prepareVisibleFrame(now);
+    const frame = this.#prepareVisibleFrame(now);
     return this._hittestVisibleWindow(frame.solution.window, test);
   }
 
@@ -268,6 +294,7 @@ export abstract class VirtualizedRenderer<
     let top = false,
       bottom = false;
     const viewport = this._getViewportMetrics();
+    if (viewport.contentHeight <= 0) return { top, bottom };
     for (const { index, offset, height } of window.drawList) {
       const y = offset + window.shift + viewport.contentTop;
       if (index === topIndex)
