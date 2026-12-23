@@ -1,12 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { MultilineText, Text } from "@src/nodes";
-import {
-  DebugRenderer,
-  ListRenderer,
-  ListState,
-  memoRenderItem,
-} from "@src/renderer";
+import { DebugRenderer, ListRenderer, ListState } from "@src/renderer";
 import type { InlineSpan, MultilineTextOptions, TextOptions } from "@src/types";
 import {
   createTextGraphics,
@@ -18,6 +13,33 @@ import { ConstraintTestRenderer } from "@test/helpers/renderer-fixtures";
 type C = CanvasRenderingContext2D;
 
 ensureMockOffscreenCanvas();
+
+type RecordedTextDraw = {
+  text: string;
+  x: number;
+  y: number;
+  font: string;
+  fillStyle: string | CanvasGradient | CanvasPattern;
+};
+
+function recordTextDraws(graphics: C): RecordedTextDraw[] {
+  const draws: RecordedTextDraw[] = [];
+  const target = graphics as unknown as {
+    fillText(text: string, x?: number, y?: number): void;
+    font: string;
+    fillStyle: string | CanvasGradient | CanvasPattern;
+  };
+  target.fillText = (text, x = 0, y = 0) => {
+    draws.push({
+      text,
+      x,
+      y,
+      font: target.font,
+      fillStyle: target.fillStyle,
+    });
+  };
+  return draws;
+}
 
 function createSingleLineNode(
   text: string,
@@ -129,15 +151,13 @@ describe("text layout cache", () => {
       {
         anchorMode: "bottom",
         list,
-        renderItem: memoRenderItem<C, { text: string }>(
-          (item) =>
-            new MultilineText(item.text, {
-              align: "start",
-              lineHeight: 20,
-              font: "16px cache-test-chat-repeat",
-              color: "#000",
-            }),
-        ),
+        renderItem: (item: { text: string }) =>
+          new MultilineText(item.text, {
+            align: "start",
+            lineHeight: 20,
+            font: "16px cache-test-chat-repeat",
+            color: "#000",
+          }),
       },
     );
 
@@ -384,6 +404,112 @@ describe("text layout cache", () => {
 
       expect(graphicsMeasures).toBeGreaterThanOrEqual(normalGraphicsMeasures);
       expect(offscreen.count).toBeGreaterThan(normalOffscreenMeasures);
+    });
+  });
+
+  test("same multiline node redraws matching 80px output after a width cycle", () => {
+    const graphics = createTextGraphics(320, 100, () => {});
+    const draws = recordTextDraws(graphics);
+    const renderer = new ConstraintTestRenderer(graphics, {});
+    const node = createMultilineNode(
+      "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron text-cache-width-cycle",
+      "16px cache-test-width-cycle",
+    );
+
+    withOffscreenMeasureCounter((offscreen) => {
+      renderer.drawNode(node, { maxWidth: 80 });
+      const first80 = draws.splice(0);
+      const warmOffscreenMeasures = offscreen.count;
+      expect(first80.length).toBeGreaterThan(0);
+      expect(warmOffscreenMeasures).toBeGreaterThan(0);
+
+      renderer.drawNode(node, { maxWidth: 56 });
+      draws.length = 0;
+      expect(offscreen.count).toBe(warmOffscreenMeasures);
+
+      renderer.drawNode(node, { maxWidth: 40 });
+      draws.length = 0;
+      expect(offscreen.count).toBe(warmOffscreenMeasures);
+
+      renderer.drawNode(node, { maxWidth: 80 });
+      const second80 = draws.splice(0);
+      expect(offscreen.count).toBe(warmOffscreenMeasures);
+      expect(second80).toEqual(first80);
+    });
+  });
+
+  test("zero width stays distinct from intrinsic layout", () => {
+    const graphics = createTextGraphics(320, 100, () => {});
+    const draws = recordTextDraws(graphics);
+    const renderer = new ConstraintTestRenderer(graphics, {});
+    const node = createMultilineNode(
+      "alpha beta gamma delta epsilon zeta eta theta text-cache-zero-width",
+      "16px cache-test-zero-width",
+    );
+
+    withOffscreenMeasureCounter((offscreen) => {
+      expect(renderer.measureNode(node, { maxWidth: 0 })).toEqual({
+        width: 0,
+        height: 0,
+      });
+      renderer.drawNode(node, { maxWidth: 0 });
+      expect(draws).toHaveLength(0);
+
+      renderer.drawNode(node);
+      const intrinsicDraws = draws.splice(0);
+      expect(intrinsicDraws.length).toBeGreaterThan(0);
+      const intrinsic = renderer.measureNode(node);
+      expect(intrinsic.width).toBeGreaterThan(0);
+      expect(intrinsic.height).toBeGreaterThan(0);
+
+      const warmOffscreenMeasures = offscreen.count;
+      renderer.drawNode(node, { maxWidth: 0 });
+      expect(draws).toHaveLength(0);
+      expect(renderer.measureNode(node, { maxWidth: 0 })).toEqual({
+        width: 0,
+        height: 0,
+      });
+      expect(offscreen.count).toBe(warmOffscreenMeasures);
+    });
+  });
+
+  test("very narrow truncated layout stays deterministic and separate from min-content", () => {
+    const graphics = createTextGraphics(320, 100, () => {});
+    const draws = recordTextDraws(graphics);
+    const renderer = new ConstraintTestRenderer(graphics, {});
+    const text =
+      "alpha beta gamma delta epsilon zeta eta theta iota kappa text-cache-narrow-truncated";
+    const font = "16px cache-test-narrow-truncated";
+    const options = { overflow: "ellipsis", maxLines: 2 } as const;
+    const node = createMultilineNode(text, font, options);
+
+    withOffscreenMeasureCounter(() => {
+      const minContent = renderer.measureMinContentNode(node);
+      expect(minContent.width).toBeGreaterThan(0);
+      expect(minContent.height).toBeGreaterThan(0);
+
+      renderer.drawNode(node, { maxWidth: 1 });
+      const narrowDraws = draws.splice(0);
+      const freshGraphics = createTextGraphics(320, 100, () => {});
+      const freshDraws = recordTextDraws(freshGraphics);
+      const freshRenderer = new ConstraintTestRenderer(freshGraphics, {});
+      freshRenderer.drawNode(createMultilineNode(text, font, options), {
+        maxWidth: 1,
+      });
+      expect(narrowDraws).toEqual(freshDraws);
+      const narrowBox = renderer.measureNode(node, { maxWidth: 1 });
+      expect(Number.isFinite(narrowBox.width)).toBe(true);
+      expect(Number.isFinite(narrowBox.height)).toBe(true);
+      expect(narrowBox.width).toBeGreaterThanOrEqual(0);
+      expect(narrowBox.height).toBeGreaterThanOrEqual(0);
+
+      renderer.drawNode(node, { maxWidth: 1 });
+      expect(draws.splice(0)).toEqual(narrowDraws);
+
+      renderer.drawNode(node, { maxWidth: 80 });
+      expect(draws.splice(0).length).toBeGreaterThan(0);
+      renderer.drawNode(node, { maxWidth: 1 });
+      expect(draws.splice(0)).toEqual(narrowDraws);
     });
   });
 });

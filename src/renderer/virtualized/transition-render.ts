@@ -143,7 +143,7 @@ export function resolveTransitionedItem<
       value: {
         draw: (y) => adapter.drawNode(node, 0, y),
         hittest: (test, y) =>
-          node.hittest(adapter.getRootContext(), { ...test, y: test.y - y }),
+          adapter.hittestNode(node, { ...test, y: test.y - y }),
       },
       height: adapter.measureNode(node).height,
     };

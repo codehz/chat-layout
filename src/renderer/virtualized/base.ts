@@ -6,20 +6,21 @@ import {
 } from "../../types";
 import { BaseRenderer } from "../base";
 import {
+  beginInternalListFrame,
+  consumeInternalListChanges,
   drainInternalListScrollCommands,
-  drainInternalListStateChanges,
+  endInternalListFrame,
   finalizeInternalListDelete,
-  type InternalListStateChangeSnapshot,
+  hasInternalListChanges,
   type ListScrollCommand,
   ListState,
   type ListStateChange,
   readExternalScrollVersion,
   readInternalListScrollCommandTime,
-  readInternalListStateChangeTime,
-  replayInternalListStateChange,
   type ScrollToOptions,
   writeInternalListScrollState,
 } from "../list-state";
+import { type MemoizedItemFactory, memoRenderItemBy } from "../memo";
 import {
   type PreparedFrameSession,
   prepareFrameSession,
@@ -59,6 +60,7 @@ export abstract class VirtualizedRenderer<
   C,
   {
     renderItem: (item: T) => Node<C>;
+    itemCacheSize?: number;
     list: ListState<T>;
   }
 > {
@@ -68,24 +70,42 @@ export abstract class VirtualizedRenderer<
 
   #jumpController: JumpController<T>;
   #transitionController = new TransitionController<C, T>();
-  #listStateOverride: InternalListStateChangeSnapshot<T> | undefined;
+  readonly #adapter: TransitionRenderAdapter<C, T>;
+  readonly #capacity: number;
+  #memo?: MemoizedItemFactory<C, T>;
+  readonly #handleListStateChangeVisit: (
+    change: ListStateChange<T>,
+    now: number,
+  ) => void;
 
   constructor(
     graphics: C,
     options: {
       renderItem: (item: T) => Node<C>;
+      itemCacheSize?: number;
       list: ListState<T>;
     },
   ) {
     super(graphics, options);
+    this.#capacity = Number.isFinite(options.itemCacheSize)
+      ? Math.max(0, Math.trunc(options.itemCacheSize!))
+      : 256;
+    this.#resetCache();
+    this.#adapter = {
+      renderItem: (item) => (this.#memo ?? options.renderItem)(item),
+      measureNode: this.measureRootNode.bind(this),
+      drawNode: this.drawRootNode.bind(this),
+      hittestNode: this.hittestRootNode.bind(this),
+      graphics,
+    };
+    this.#handleListStateChangeVisit = this.#handleListStateChange.bind(this);
     this.#jumpController = new JumpController<T>({
       minJumpDuration: VirtualizedRenderer.MIN_JUMP_DURATION,
       maxJumpDuration: VirtualizedRenderer.MAX_JUMP_DURATION,
       jumpDurationPerPixel: VirtualizedRenderer.JUMP_DURATION_PER_PIXEL,
-      getItemCount: () => this.items.length,
+      getItemCount: () => this.list.length,
       readListState: this._readListState.bind(this),
-      readExternalScrollVersion: () =>
-        readExternalScrollVersion(this.options.list),
+      readExternalScrollVersion: () => readExternalScrollVersion(this.list),
       normalizeListState: this._normalizeListState.bind(this),
       readAnchor: (state) =>
         this._readAnchor(state, this._getItemHeight.bind(this)),
@@ -97,24 +117,19 @@ export abstract class VirtualizedRenderer<
     });
   }
 
+  /** Committed list state backing this renderer. */
+  get list(): ListState<T> {
+    return this.options.list;
+  }
+
   /** Current anchor item index. */
   get position(): number | undefined {
-    return this.#listStateOverride?.position ?? this.options.list.position;
+    return this.list.position;
   }
 
   /** Pixel offset from the anchored item edge. */
   get offset(): number {
-    return this.#listStateOverride?.offset ?? this.options.list.offset;
-  }
-
-  /** Items currently available to the renderer. */
-  get items(): T[] {
-    return this.#listStateOverride?.items ?? this.options.list.items;
-  }
-
-  /** Replaces the current item collection. */
-  set items(value: T[]) {
-    this.options.list.items = value;
+    return this.list.offset;
   }
 
   #prepareVisibleFrame(now: number): {
@@ -137,30 +152,36 @@ export abstract class VirtualizedRenderer<
   }
   /** Renders the current visible window. */
   render(feedback?: RenderFeedback): boolean {
-    this.#drainPendingListStateChanges();
-    this.#jumpController.noteViewportWidth(this.graphics.canvas.clientWidth);
-    this.#drainPendingListScrollCommands();
-    this.#jumpController.beforeFrame();
-    const now = getNow();
-    const keepAnimating = this._prepareRender(now);
-    const { clientWidth: viewportWidth, clientHeight: viewportHeight } =
-      this.graphics.canvas;
-    this.graphics.clearRect(0, 0, viewportWidth, viewportHeight);
+    beginInternalListFrame(this.list);
+    try {
+      consumeInternalListChanges(this.list, this.#handleListStateChangeVisit);
+      this.#jumpController.noteViewportWidth(this.graphics.canvas.clientWidth);
+      this.#drainPendingListScrollCommands();
+      this.#jumpController.beforeFrame();
+      const now = getNow();
+      const keepAnimating = this._prepareRender(now);
+      const { clientWidth: viewportWidth, clientHeight: viewportHeight } =
+        this.graphics.canvas;
+      this.graphics.clearRect(0, 0, viewportWidth, viewportHeight);
 
-    const { frame, autoFollowCapabilities } = this.#prepareVisibleFrame(now);
-    const requestRedraw = this._renderVisibleWindow(
-      frame.solution.window,
-      feedback,
-    );
-    if (feedback != null) {
-      feedback.canAutoFollowTop = autoFollowCapabilities.top;
-      feedback.canAutoFollowBottom = autoFollowCapabilities.bottom;
+      const { frame, autoFollowCapabilities } = this.#prepareVisibleFrame(now);
+      const requestRedraw = this._renderVisibleWindow(
+        frame.solution.window,
+        feedback,
+      );
+      if (feedback != null) {
+        feedback.canAutoFollowTop = autoFollowCapabilities.top;
+        feedback.canAutoFollowBottom = autoFollowCapabilities.bottom;
+      }
+      this._commitListState(frame.solution.normalizedState);
+
+      const finish = this._finishRender(
+        keepAnimating || requestRedraw || frame.requestSettleRedraw,
+      );
+      return finish || hasInternalListChanges(this.list);
+    } finally {
+      endInternalListFrame(this.list);
     }
-    this._commitListState(frame.solution.normalizedState);
-
-    return this._finishRender(
-      keepAnimating || requestRedraw || frame.requestSettleRedraw,
-    );
   }
 
   /** Hit-tests the current visible window. */
@@ -169,17 +190,22 @@ export abstract class VirtualizedRenderer<
     y: number;
     type: "click" | "auxclick" | "hover";
   }): boolean {
-    this.#drainPendingListStateChanges();
-    this.#jumpController.noteViewportWidth(this.graphics.canvas.clientWidth);
-    this.#drainPendingListScrollCommands();
-    this.#jumpController.beforeFrame();
-    const now = getNow();
-    this.#transitionController.settle(
-      now,
-      this.#getTransitionLifecycleAdapter(),
-    );
-    const { frame } = this.#prepareVisibleFrame(now);
-    return this._hittestVisibleWindow(frame.solution.window, test);
+    beginInternalListFrame(this.list);
+    try {
+      consumeInternalListChanges(this.list, this.#handleListStateChangeVisit);
+      this.#jumpController.noteViewportWidth(this.graphics.canvas.clientWidth);
+      this.#drainPendingListScrollCommands();
+      this.#jumpController.beforeFrame();
+      const now = getNow();
+      this.#transitionController.settle(
+        now,
+        this.#getTransitionLifecycleAdapter(),
+      );
+      const { frame } = this.#prepareVisibleFrame(now);
+      return this._hittestVisibleWindow(frame.solution.window, test);
+    } finally {
+      endInternalListFrame(this.list);
+    }
   }
 
   protected _readListState(): VisibleListState {
@@ -267,7 +293,7 @@ export abstract class VirtualizedRenderer<
   protected _readAutoFollowCapabilities(
     window: VisibleWindow<VirtualizedResolvedItem>,
   ): AutoFollowCapabilities {
-    if (window.drawList.length === 0 || this.items.length === 0) {
+    if (window.drawList.length === 0 || this.list.length === 0) {
       return {
         top: false,
         bottom: false,
@@ -293,7 +319,7 @@ export abstract class VirtualizedRenderer<
         minIndex === 0 &&
         topMostY >= viewport.contentTop - VIEWPORT_BOUNDARY_EPSILON,
       bottom:
-        maxIndex === this.items.length - 1 &&
+        maxIndex === this.list.length - 1 &&
         bottomMostY <= viewport.contentBottom + VIEWPORT_BOUNDARY_EPSILON,
     };
   }
@@ -374,7 +400,7 @@ export abstract class VirtualizedRenderer<
     this.#transitionController.captureVisibilitySnapshot(
       solution.window,
       solution.resolutionPath,
-      this.items,
+      this.list,
       viewport,
       normalizedState,
       this._readVisibleRange.bind(this),
@@ -399,7 +425,7 @@ export abstract class VirtualizedRenderer<
     return clamp(
       Number.isFinite(index) ? Math.trunc(index) : 0,
       0,
-      this.items.length - 1,
+      this.list.length - 1,
     );
   }
 
@@ -408,15 +434,12 @@ export abstract class VirtualizedRenderer<
   }
 
   protected _getItemHeightAt(index: number, now: number): number {
-    const item = this.items[index]!;
-    return this.#transitionController.getItemHeight(item, now, {
-      renderItem: this.options.renderItem,
-      measureNode: this.measureRootNode.bind(this),
-    });
+    const item = this.list.at(index)!;
+    return this.#transitionController.getItemHeight(item, now, this.#adapter);
   }
 
   protected _readAnchorAt(now: number): number | undefined {
-    if (this.items.length <= 0) {
+    if (this.list.length <= 0) {
       return undefined;
     }
     const state = this._normalizeListState(this._readListState());
@@ -426,14 +449,14 @@ export abstract class VirtualizedRenderer<
   }
 
   protected _restoreAnchor(anchor: number): void {
-    if (!Number.isFinite(anchor) || this.items.length <= 0) {
+    if (!Number.isFinite(anchor) || this.list.length <= 0) {
       return;
     }
     this._applyAnchor(anchor);
   }
 
   #snapItemToViewportBoundary(item: T, boundary: "top" | "bottom"): void {
-    const index = this.items.indexOf(item);
+    const index = this.list.indexOf(item);
     if (index < 0) {
       return;
     }
@@ -447,11 +470,7 @@ export abstract class VirtualizedRenderer<
     _index: number,
     now: number,
   ): ResolvedItem<VirtualizedResolvedItem> {
-    return this.#transitionController.resolveItem(
-      item,
-      now,
-      this.#getTransitionRenderAdapter(),
-    );
+    return this.#transitionController.resolveItem(item, now, this.#adapter);
   }
 
   protected abstract _normalizeListState(
@@ -483,8 +502,10 @@ export abstract class VirtualizedRenderer<
   }
 
   #handleDeleteComplete(item: T): void {
-    finalizeInternalListDelete(this.options.list, item);
-    this.#drainPendingListStateChanges();
+    const event = finalizeInternalListDelete(this.list, item);
+    if (event !== undefined) {
+      this.#handleListStateChange(event, getNow());
+    }
   }
 
   #getTransitionLifecycleAdapter(): TransitionLifecycleAdapter<T> {
@@ -493,7 +514,7 @@ export abstract class VirtualizedRenderer<
       captureVisualAnchor: this._readAnchorAt.bind(this),
       restoreVisualAnchor: this._restoreAnchor.bind(this),
       readScrollState: this._readListState.bind(this),
-      readItemIndex: (item) => this.items.indexOf(item),
+      readItemIndex: (item) => this.list.indexOf(item),
       snapItemToViewportBoundary: this.#snapItemToViewportBoundary.bind(this),
       onTransitionSettleScrollAdjusted: () =>
         this.#jumpController.reconcileAutoFollowAfterTransitionSettle(),
@@ -509,11 +530,11 @@ export abstract class VirtualizedRenderer<
   #getVirtualizedRuntime(): VirtualizedRuntime<C, T> {
     const viewport = this._getViewportMetrics();
     return {
-      items: this.items,
+      items: this.list,
       position: this.position,
       offset: this.offset,
-      renderItem: this.options.renderItem,
-      measureNode: this.measureRootNode.bind(this),
+      renderItem: this.#adapter.renderItem,
+      measureNode: this.#adapter.measureNode,
       viewport,
       readVisibleRange: this._readVisibleRange.bind(this),
       readOuterVisibleRange: this._readOuterVisibleRange.bind(this),
@@ -523,15 +544,13 @@ export abstract class VirtualizedRenderer<
     };
   }
 
-  #getTransitionRenderAdapter(): TransitionRenderAdapter<C, T> {
-    const runtime = this.#getVirtualizedRuntime();
-    return {
-      renderItem: runtime.renderItem,
-      measureNode: runtime.measureNode,
-      drawNode: this.drawRootNode.bind(this),
-      getRootContext: this.getRootContext.bind(this),
-      graphics: this.graphics,
-    };
+  #resetCache(): void {
+    if (!this.#capacity) return;
+    this.#memo = memoRenderItemBy<C, T, T>(
+      (item) => item,
+      this.options.renderItem,
+      { maxEntries: this.#capacity },
+    );
   }
 
   #getTransitionPlanningAdapter(): TransitionPlanningAdapter<C, T> {
@@ -541,45 +560,17 @@ export abstract class VirtualizedRenderer<
     };
   }
 
-  #handleListStateChange(
-    change: ListStateChange<T>,
-    now = getNow(),
-    snapshot?: InternalListStateChangeSnapshot<T>,
-  ): void {
-    // The next replay step can mutate the buffer after this callback returns.
-    this.#listStateOverride = snapshot;
-    try {
-      const nextChange = this.#jumpController.handleListStateChange(
-        change,
-        now,
-      );
-      this.#transitionController.handleListStateChange(
-        nextChange,
-        this.#getTransitionPlanningAdapter(),
-        this.#getTransitionLifecycleAdapter(),
-        now,
-      );
-    } finally {
-      this.#listStateOverride = undefined;
-    }
-  }
-
-  #drainPendingListStateChanges(): void {
-    while (true) {
-      const changes = drainInternalListStateChanges(this.options.list);
-      if (changes.length === 0) {
-        return;
-      }
-      let snapshot: InternalListStateChangeSnapshot<T> | undefined;
-      for (const change of changes) {
-        snapshot = replayInternalListStateChange(change, snapshot);
-        this.#handleListStateChange(
-          change,
-          readInternalListStateChangeTime(change),
-          snapshot,
-        );
-      }
-    }
+  #handleListStateChange(change: ListStateChange<T>, now: number): void {
+    if (change.type === "set" || change.type === "reset") this.#resetCache();
+    const nextChange = this.#jumpController.handleListStateChange(change, now);
+    this.#transitionController.handleListStateChange(
+      nextChange,
+      this.#getTransitionPlanningAdapter(),
+      this.#getTransitionLifecycleAdapter(),
+      now,
+    );
+    if (change.type === "update") this.#memo?.reset(change.prevItem);
+    if (change.type === "delete-finalize") this.#memo?.reset(change.item);
   }
 
   #handleListScrollCommand(
@@ -598,7 +589,7 @@ export abstract class VirtualizedRenderer<
   }
 
   #drainPendingListScrollCommands(): void {
-    const commands = drainInternalListScrollCommands(this.options.list);
+    const commands = drainInternalListScrollCommands(this.list);
     for (const command of commands) {
       this.#handleListScrollCommand(
         command,

@@ -33,7 +33,7 @@ class PipelineProbeRenderer extends VirtualizedRenderer<C, number> {
   }
 
   protected _normalizeListState(state: VisibleListState): NormalizedListState {
-    return normalizeVisibleState(this.items.length, state, this.#layout);
+    return normalizeVisibleState(this.list.length, state, this.#layout);
   }
 
   protected _resolveVisibleWindowForState(
@@ -43,7 +43,7 @@ class PipelineProbeRenderer extends VirtualizedRenderer<C, number> {
     void now;
     this.calls.resolve += 1;
     const normalizedState = this._normalizeListState(state);
-    const drawList = this.items.map((item, idx) => {
+    const drawList = Array.from(this.list, (item, idx) => {
       const resolved = this._resolveItem(item, idx, now);
       return {
         index: idx,
@@ -54,7 +54,7 @@ class PipelineProbeRenderer extends VirtualizedRenderer<C, number> {
     });
     return {
       normalizedState,
-      resolutionPath: this.items.map((_, idx) => idx),
+      resolutionPath: Array.from(this.list, (_, idx) => idx),
       window: {
         drawList,
         shift: 0,
@@ -71,10 +71,7 @@ class PipelineProbeRenderer extends VirtualizedRenderer<C, number> {
 
   protected _applyAnchor(anchor: number): void {
     this._commitListState({
-      position: Math.max(
-        0,
-        Math.min(this.items.length - 1, Math.trunc(anchor)),
-      ),
+      position: Math.max(0, Math.min(this.list.length - 1, Math.trunc(anchor))),
       offset: 0,
     });
   }
@@ -133,5 +130,47 @@ describe("frame pipeline", () => {
       capture: 2,
       prune: 1,
     });
+  });
+
+  test("reentrant rendering inside draw throws and the next frame renders normally", () => {
+    let renderer!: PipelineProbeRenderer;
+    let reentryError: unknown;
+    let drawCalls = 0;
+    let hitCalls = 0;
+    renderer = new PipelineProbeRenderer(createGraphics(100), {
+      list: new ListState<number>([0]),
+      renderItem: () => ({
+        measure() {
+          return { width: 320, height: 20 };
+        },
+        draw() {
+          drawCalls += 1;
+          if (drawCalls === 1) {
+            try {
+              renderer.render();
+            } catch (error) {
+              reentryError = error;
+            }
+          }
+          return false;
+        },
+        hittest() {
+          hitCalls += 1;
+          return true;
+        },
+      }),
+    });
+
+    renderer.render();
+    expect(reentryError).toBeInstanceOf(Error);
+    expect((reentryError as Error).message).toBe(
+      "ListState is already being rendered.",
+    );
+    expect(drawCalls).toBe(1);
+
+    renderer.render();
+    expect(drawCalls).toBe(2);
+    expect(renderer.hittest({ x: 10, y: 10, type: "click" })).toBe(true);
+    expect(hitCalls).toBe(1);
   });
 });

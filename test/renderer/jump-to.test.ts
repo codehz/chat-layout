@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { ListState, memoRenderItem } from "@src/renderer";
-import { writeInternalListScrollState } from "@src/renderer/list-state";
+import { ListState } from "@src/renderer";
+import {
+  consumeInternalListChanges,
+  writeInternalListScrollState,
+} from "@src/renderer/list-state";
 import type { Box, Context, HitTest, RenderFeedback } from "@src/types";
 import { mockPerformanceNow } from "@test/helpers/graphics";
 import {
@@ -56,7 +59,7 @@ describe("scrollTo", () => {
   test("ListState exposes explicit seed, reset, and relative scroll helpers", () => {
     const list = new ListState<number>([1, 2, 3]);
 
-    expect(list.items).toEqual([1, 2, 3]);
+    expect([...list]).toEqual([1, 2, 3]);
     expect(list.position).toBeUndefined();
     expect(list.offset).toBe(0);
 
@@ -72,7 +75,8 @@ describe("scrollTo", () => {
     expect(list.offset).toBe(7);
 
     list.reset([9, 10]);
-    expect(list.items).toEqual([9, 10]);
+    consumeInternalListChanges(list, () => {});
+    expect([...list]).toEqual([9, 10]);
     expect(list.position).toBeUndefined();
     expect(list.offset).toBe(0);
   });
@@ -799,7 +803,7 @@ describe("scrollTo", () => {
     const makeItems = (): Item[] =>
       Array.from({ length: 1000 }, () => ({ height: 12 }));
     const measureCount = { count: 0 };
-    const renderItem = memoRenderItem<C, Item>((item) => ({
+    const renderItem = (item: Item) => ({
       measure(_ctx: Context<C>): Box {
         measureCount.count += 1;
         return { width: 320, height: item.height };
@@ -810,7 +814,7 @@ describe("scrollTo", () => {
       hittest(_ctx: Context<C>, _test: HitTest): boolean {
         return false;
       },
-    }));
+    });
 
     const list = new ListState<Item>();
     list.pushAll(makeItems());

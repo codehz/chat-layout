@@ -1,5 +1,6 @@
 import type { ListStateChange } from "../list-state";
 import type {
+  ListReader,
   ListViewportMetrics,
   ResolvedItem,
   VisibleWindow,
@@ -90,7 +91,7 @@ export class TransitionController<
   captureVisibilitySnapshot(
     window: VisibleWindow<unknown>,
     resolutionPath: readonly number[],
-    items: readonly T[],
+    items: ListReader<T>,
     viewport: ListViewportMetrics,
     snapshotState: ListScrollStateSnapshot,
     readVisibleRange: TransitionPlanningAdapter<C, T>["readVisibleRange"],

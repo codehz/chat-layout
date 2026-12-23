@@ -27,6 +27,11 @@ function assertObjectItem(item: unknown): void {
   }
 }
 
+export interface MemoizedItemFactory<C extends CanvasRenderingContext2D, T> {
+  (item: T): Node<C>;
+  reset(item: T): boolean;
+}
+
 /**
  * Memoizes `renderItem` by object identity.
  * By default keys are weak. A finite maxEntries retains only recent items
@@ -38,7 +43,7 @@ export function memoRenderItem<
 >(
   renderItem: (item: T) => Node<C>,
   options?: { maxEntries?: number },
-): ((item: T) => Node<C>) & { reset: (key: T) => boolean } {
+): MemoizedItemFactory<C, T> {
   if (options?.maxEntries != null && options.maxEntries !== Infinity) {
     return memoRenderItemBy<C, T, T>(
       (item) => {
@@ -76,8 +81,7 @@ export function memoRenderItemBy<C extends CanvasRenderingContext2D, T, K>(
   options: {
     maxEntries?: number;
   } = {},
-): ((item: T) => Node<C>) & {
-  reset: (item: T) => boolean;
+): MemoizedItemFactory<C, T> & {
   resetKey: (key: K) => boolean;
 } {
   const cache = new Map<K, Node<C>>();

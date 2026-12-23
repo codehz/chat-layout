@@ -108,7 +108,7 @@ function measureRichFragmentShift<C extends CanvasRenderingContext2D>(
 
 function materializeRichFragments<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultColor: DynValue<C, string>,
   atoms: readonly InlineAtom[],
 ): RichFragmentLayout[] {
@@ -135,7 +135,7 @@ function materializeRichFragments<C extends CanvasRenderingContext2D>(
 
 function appendRichFragment<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultColor: DynValue<C, string>,
   fragments: RichFragmentLayout[],
   atom: InlineAtom,
@@ -190,7 +190,7 @@ function appendRichFragment<C extends CanvasRenderingContext2D>(
 
 function materializeRichFragmentsInRange<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultColor: DynValue<C, string>,
   prepared: PreparedInlineLayout,
   start: PreparedInlineLineRange["start"],
@@ -217,7 +217,7 @@ function materializeRichFragmentsInRange<C extends CanvasRenderingContext2D>(
 
 function materializeRichLine<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultColor: DynValue<C, string>,
   prepared: PreparedInlineLayout,
   line: PreparedInlineLineRange,
@@ -318,7 +318,7 @@ function createRichEllipsisOnlyLayout<C extends CanvasRenderingContext2D>(
 
 function layoutRichEllipsisFromAtoms<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultFont: string,
   defaultColor: DynValue<C, string>,
   atoms: readonly InlineAtom[],
@@ -404,7 +404,7 @@ function layoutRichEllipsisFromAtoms<C extends CanvasRenderingContext2D>(
 
 function layoutRichEndEllipsisFromCursor<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultFont: string,
   defaultColor: DynValue<C, string>,
   prepared: PreparedInlineLayout,
@@ -488,7 +488,7 @@ export function layoutRichFirstLineIntrinsic<
   C extends CanvasRenderingContext2D,
 >(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultFont: string,
   defaultColor: DynValue<C, string>,
   whiteSpace: TextWhiteSpaceMode = "normal",
@@ -504,7 +504,7 @@ export function layoutRichFirstLineIntrinsic<
 
 export function layoutRichFirstLine<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   maxWidth: number,
   defaultFont: string,
   defaultColor: DynValue<C, string>,
@@ -531,7 +531,7 @@ export function layoutRichEllipsizedFirstLine<
   C extends CanvasRenderingContext2D,
 >(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   maxWidth: number,
   defaultFont: string,
   defaultColor: DynValue<C, string>,
@@ -561,7 +561,7 @@ export function layoutRichEllipsizedFirstLine<
 
 export function measureRichText<C extends CanvasRenderingContext2D>(
   _ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   maxWidth: number,
   defaultFont: string,
   whiteSpace: TextWhiteSpaceMode = "normal",
@@ -580,7 +580,7 @@ export function measureRichText<C extends CanvasRenderingContext2D>(
 
 export function measureRichTextIntrinsic<C extends CanvasRenderingContext2D>(
   _ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultFont: string,
   whiteSpace: TextWhiteSpaceMode = "normal",
   wordBreak: TextWordBreakMode = "normal",
@@ -598,7 +598,7 @@ export function measureRichTextIntrinsic<C extends CanvasRenderingContext2D>(
 
 export function measureRichTextMinContent<C extends CanvasRenderingContext2D>(
   _ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultFont: string,
   overflowWrap: TextOverflowWrapMode = "break-word",
   whiteSpace: TextWhiteSpaceMode = "normal",
@@ -621,7 +621,7 @@ export function measureRichTextMinContent<C extends CanvasRenderingContext2D>(
 
 export function layoutRichText<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   maxWidth: number,
   defaultFont: string,
   defaultColor: DynValue<C, string>,
@@ -644,7 +644,7 @@ export function layoutRichText<C extends CanvasRenderingContext2D>(
 
 export function layoutRichTextIntrinsic<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultFont: string,
   defaultColor: DynValue<C, string>,
   whiteSpace: TextWhiteSpaceMode = "normal",
@@ -663,7 +663,7 @@ export function layoutRichTextIntrinsic<C extends CanvasRenderingContext2D>(
 
 export function layoutRichTextWithOverflow<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   maxWidth: number,
   defaultFont: string,
   defaultColor: DynValue<C, string>,

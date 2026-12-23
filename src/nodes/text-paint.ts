@@ -47,7 +47,7 @@ function withTextSpacing<C extends CanvasRenderingContext2D, T>(
 export function drawLine<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
   line: TextLayout | RichLineLayout,
-  options: TextOptions<C>,
+  options: Readonly<TextOptions<C>>,
   x: number,
   y: number,
   align: PhysicalTextAlign = "left",
@@ -96,7 +96,8 @@ export function drawBlock<C extends CanvasRenderingContext2D>(
 ) {
   const { text, options } = node;
   const maxWidth = normalizeTextMaxWidth(ctx.constraints?.maxWidth);
-  const { width, lines } = getBlockLayout(node, ctx, maxWidth);
+  const block = getBlockLayout(node, ctx, maxWidth);
+  const { width, lines } = block;
   const align =
     options.physicalAlign ??
     (options.align === "end"
@@ -119,36 +120,44 @@ export function drawBlock<C extends CanvasRenderingContext2D>(
     }
     return;
   }
-  const {
-    font,
-    whiteSpace = "normal",
-    wordBreak = "normal",
-    justifyGapThreshold = 2,
-  } = options;
-  const prepared =
-    typeof text === "string"
-      ? readPreparedText(text, font, whiteSpace, wordBreak)
-      : readRichPrepared(text, font, whiteSpace, wordBreak);
-  const justifyLast =
-    options.justifyLastLine === true &&
-    !(options.maxLines != null && options.overflow === "ellipsis");
-  let index = 0;
-  walkPreparedLineRanges(prepared, maxWidth, (range) => {
-    if (index >= lines.length) return false;
+  if (!block.spacing) {
+    const values: (JustifySpacing | null)[] = [];
+    if (lines.length) {
+      const {
+        font,
+        whiteSpace = "normal",
+        wordBreak = "normal",
+        justifyGapThreshold = 2,
+      } = options;
+      const prepared =
+        typeof text === "string"
+          ? readPreparedText(text, font, whiteSpace, wordBreak)
+          : readRichPrepared(text, font, whiteSpace, wordBreak);
+      const justifyLast =
+        options.justifyLastLine === true &&
+        !(options.maxLines != null && options.overflow === "ellipsis");
+      walkPreparedLineRanges(prepared, maxWidth, (range) => {
+        values.push(
+          values.length < lines.length - 1 || justifyLast
+            ? computeJustifySpacing(
+                range.width,
+                maxWidth,
+                analyzeLineForJustify(prepared, range),
+                mode,
+                justifyGapThreshold,
+              )
+            : null,
+        );
+        return values.length < lines.length;
+      });
+    }
+    block.spacing = values;
+  }
+  for (let index = 0; index < lines.length; index++) {
     const line = lines[index]!;
-    const spacing =
-      index < lines.length - 1 || justifyLast
-        ? computeJustifySpacing(
-            range.width,
-            maxWidth,
-            analyzeLineForJustify(prepared, range),
-            mode,
-            justifyGapThreshold,
-          )
-        : null;
+    const spacing = block.spacing[index];
     if (spacing) drawLine(ctx, line, options, x, y, "left", spacing);
     else drawLine(ctx, line, options, anchor, y, align);
     y += options.lineHeight;
-    index++;
-  });
+  }
 }

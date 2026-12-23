@@ -285,6 +285,141 @@ describe("layout context", () => {
     expect(seenHitWidths).toEqual([40]);
   });
 
+  test("child constraint scopes restore after thrown errors and leave siblings unconstrained", () => {
+    const parentWidths: Array<number | undefined> = [];
+    const childMeasureWidths: Array<number | undefined> = [];
+    const childDrawCalls: Array<{ x: number; y: number; maxWidth?: number }> =
+      [];
+    const childHitCalls: Array<{ x: number; y: number; maxWidth?: number }> =
+      [];
+    const caughtMessages: string[] = [];
+    const siblingMeasureWidths: Array<number | undefined> = [];
+    const siblingDrawCalls: Array<{ x: number; y: number; maxWidth?: number }> =
+      [];
+    const siblingHitCalls: Array<{ x: number; y: number; maxWidth?: number }> =
+      [];
+
+    const child: Node<C> = {
+      measure(ctx) {
+        childMeasureWidths.push(ctx.constraints?.maxWidth);
+        throw new Error("child measure failed");
+      },
+      draw(ctx, x, y) {
+        childDrawCalls.push({ x, y, maxWidth: ctx.constraints?.maxWidth });
+        throw new Error("child draw failed");
+      },
+      hittest(ctx, test) {
+        childHitCalls.push({
+          x: test.x,
+          y: test.y,
+          maxWidth: ctx.constraints?.maxWidth,
+        });
+        throw new Error("child hittest failed");
+      },
+    };
+
+    const sibling: Node<C> = {
+      measure(ctx) {
+        siblingMeasureWidths.push(ctx.constraints?.maxWidth);
+        return { width: 10, height: 10 };
+      },
+      draw(ctx, x, y) {
+        siblingDrawCalls.push({ x, y, maxWidth: ctx.constraints?.maxWidth });
+        return false;
+      },
+      hittest(ctx, test) {
+        siblingHitCalls.push({
+          x: test.x,
+          y: test.y,
+          maxWidth: ctx.constraints?.maxWidth,
+        });
+        return true;
+      },
+    };
+
+    const root: Node<C> = {
+      measure(ctx) {
+        parentWidths.push(ctx.constraints?.maxWidth);
+        try {
+          ctx.measureNode(child, { maxWidth: 80 });
+        } catch (error) {
+          caughtMessages.push((error as Error).message);
+        }
+        parentWidths.push(ctx.constraints?.maxWidth);
+        ctx.measureNode(sibling);
+        parentWidths.push(ctx.constraints?.maxWidth);
+        return { width: 200, height: 40 };
+      },
+      draw(ctx, x, y) {
+        parentWidths.push(ctx.constraints?.maxWidth);
+        try {
+          ctx.drawNode(child, 12, 34, { maxWidth: 60 });
+        } catch (error) {
+          caughtMessages.push((error as Error).message);
+        }
+        parentWidths.push(ctx.constraints?.maxWidth);
+        ctx.drawNode(sibling, x + 20, y + 30);
+        parentWidths.push(ctx.constraints?.maxWidth);
+        return false;
+      },
+      hittest(ctx, test) {
+        parentWidths.push(ctx.constraints?.maxWidth);
+        try {
+          ctx.hittestNode(child, { ...test, x: 7, y: 8 }, { maxWidth: 40 });
+        } catch (error) {
+          caughtMessages.push((error as Error).message);
+        }
+        parentWidths.push(ctx.constraints?.maxWidth);
+        ctx.hittestNode(sibling, { ...test, x: 9, y: 10 });
+        parentWidths.push(ctx.constraints?.maxWidth);
+        return true;
+      },
+    };
+
+    const renderer = new ConstraintTestRenderer(createTextGraphics(), {});
+    const constraints = { maxWidth: 200 };
+
+    for (let frame = 0; frame < 2; frame++) {
+      renderer.invalidateNode(root);
+      expect(renderer.measureNode(root, constraints)).toEqual({
+        width: 200,
+        height: 40,
+      });
+      expect(renderer.drawNode(root, constraints)).toBe(false);
+      expect(
+        renderer.hittestNode(root, { x: 3, y: 4, type: "click" }, constraints),
+      ).toBe(true);
+    }
+
+    expect(new Set(parentWidths)).toEqual(new Set([200]));
+    expect(caughtMessages).toEqual([
+      "child measure failed",
+      "child draw failed",
+      "child hittest failed",
+      "child measure failed",
+      "child draw failed",
+      "child hittest failed",
+    ]);
+    expect(childMeasureWidths).toEqual([80, 80]);
+    expect(childDrawCalls).toEqual([
+      { x: 12, y: 34, maxWidth: 60 },
+      { x: 12, y: 34, maxWidth: 60 },
+    ]);
+    expect(childHitCalls).toEqual([
+      { x: 7, y: 8, maxWidth: 40 },
+      { x: 7, y: 8, maxWidth: 40 },
+    ]);
+    expect(siblingMeasureWidths).toEqual([undefined, undefined]);
+    expect(siblingDrawCalls).toEqual([
+      { x: 20, y: 30, maxWidth: undefined },
+      { x: 20, y: 30, maxWidth: undefined },
+    ]);
+    expect(siblingHitCalls).toEqual([
+      { x: 9, y: 10, maxWidth: undefined },
+      { x: 9, y: 10, maxWidth: undefined },
+    ]);
+  });
+
   test("text nodes measure safely across multiple constraint variants", () => {
     const renderer = new BaseRenderer(createTextGraphics(), {});
     const singleLine = createTextNode(

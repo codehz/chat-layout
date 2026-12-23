@@ -386,7 +386,7 @@ function getPlainPreparedKey(
 }
 
 function getRichPreparedKey<C extends CanvasRenderingContext2D>(
-  spans: readonly InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultFont: string,
   whiteSpace: TextWhiteSpaceMode,
   wordBreak: TextWordBreakMode,
@@ -425,7 +425,7 @@ function createPlainSourceItems(text: string, font: string): SourceItem[] {
 }
 
 function createRichSourceItems<C extends CanvasRenderingContext2D>(
-  spans: readonly InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultFont: string,
 ): SourceItem[] {
   return spans.map((span, index) => ({
@@ -452,7 +452,7 @@ export function readPreparedText(
 }
 
 export function readRichPrepared<C extends CanvasRenderingContext2D>(
-  spans: InlineSpan<C>[],
+  spans: readonly Readonly<InlineSpan<C>>[],
   defaultFont: string,
   whiteSpace: TextWhiteSpaceMode,
   wordBreak: TextWordBreakMode,

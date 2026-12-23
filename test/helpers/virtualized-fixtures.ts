@@ -3,7 +3,7 @@ import type {
   ListPadding,
   ListUnderflowAlign,
 } from "@src/renderer";
-import { ListRenderer, ListState, memoRenderItem } from "@src/renderer";
+import { ListRenderer, ListState } from "@src/renderer";
 import type { Box, Context, HitTest, Node } from "@src/types";
 
 import { createGraphics, mockPerformanceNow } from "./graphics";
@@ -82,9 +82,6 @@ export function createTrackedRenderer<T extends VirtualizedProbeItem>(
   padding?: ListPadding,
 ): { list: ListState<T>; renderer: ListRenderer<C, T> } {
   const list = new ListState<T>(items);
-  const renderItem = memoRenderItem<C, T>((item) =>
-    createTrackedItemNode(item, draws, hits),
-  );
   return {
     list,
     renderer: createListRenderer(viewportHeight, {
@@ -92,7 +89,7 @@ export function createTrackedRenderer<T extends VirtualizedProbeItem>(
       underflowAlign,
       padding,
       list,
-      renderItem,
+      renderItem: (item) => createTrackedItemNode(item, draws, hits),
     }),
   };
 }

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { ListState } from "@src/renderer";
+import { ListRenderer, ListState } from "@src/renderer";
+import { writeInternalListScrollState } from "@src/renderer/list-state";
 import type { Box, Context, HitTest, RenderFeedback } from "@src/types";
+import { createGraphics } from "@test/helpers/graphics";
 import {
   createHitNode,
   createNode,
@@ -64,7 +66,7 @@ describe("virtualized visible window", () => {
         list.applyScroll(delta);
         renderer.render(feedback);
         expect(list.position!).toBeGreaterThanOrEqual(0);
-        expect(list.position!).toBeLessThan(list.items.length);
+        expect(list.position!).toBeLessThan(list.length);
         expect(feedback.min).toBeCloseTo(expectedMin);
         expect(feedback.max).toBeCloseTo(expectedMax);
       }
@@ -540,5 +542,78 @@ describe("virtualized visible window", () => {
     expect(renderer.hittest({ x: 10, y: 70, type: "click" })).toBe(true);
     expect(hits.at(-1)).toEqual({ x: 10, y: 10 });
     expectNaNFeedback(feedback);
+  });
+
+  test("item rendering is cached by identity across render and hittest", () => {
+    const hits: ProbeHit[] = [];
+    const list = new ListState([{ id: 0 }]);
+    let builds = 0;
+    const renderer = new ListRenderer(createGraphics(100), {
+      anchorMode: "top",
+      list,
+      renderItem: () => {
+        builds += 1;
+        return createHitNode(20, hits);
+      },
+    });
+
+    renderer.render();
+    renderer.render();
+    expect(builds).toBe(1);
+    expect(renderer.hittest({ x: 12, y: 10, type: "click" })).toBe(true);
+    expect(builds).toBe(1);
+    expect(hits.at(-1)).toEqual({ x: 12, y: 10 });
+  });
+
+  test("itemCacheSize 0 rebuilds rendered items on every render and hittest entry", () => {
+    const hits: ProbeHit[] = [];
+    const list = new ListState([{ id: 0 }]);
+    let builds = 0;
+    const renderer = new ListRenderer(createGraphics(100), {
+      anchorMode: "top",
+      list,
+      itemCacheSize: 0,
+      renderItem: () => {
+        builds += 1;
+        return createHitNode(20, hits);
+      },
+    });
+
+    renderer.render();
+    expect(builds).toBe(1);
+    renderer.render();
+    expect(builds).toBe(2);
+    expect(renderer.hittest({ x: 12, y: 10, type: "click" })).toBe(true);
+    expect(builds).toBe(3);
+    expect(hits.at(-1)).toEqual({ x: 12, y: 10 });
+  });
+
+  test("item cache evicts least recently used items and clears on reset", () => {
+    const items = [{ id: 0 }, { id: 1 }, { id: 2 }];
+    const list = new ListState(items);
+    const built: number[] = [];
+    const renderer = new ListRenderer(createGraphics(60), {
+      anchorMode: "top",
+      itemCacheSize: 2,
+      list,
+      renderItem: (item) => {
+        built.push(item.id);
+        return createNode(200);
+      },
+    });
+
+    const renderSequence = () => {
+      for (const index of [0, 1, 0, 2, 1]) {
+        writeInternalListScrollState(list, { position: index, offset: -30 });
+        renderer.render();
+      }
+    };
+
+    renderSequence();
+    expect(built).toEqual([0, 1, 2, 1]);
+
+    list.reset(items);
+    renderSequence();
+    expect(built).toEqual([0, 1, 2, 1, 0, 1, 2, 1]);
   });
 });

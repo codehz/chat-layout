@@ -863,7 +863,7 @@ describe("update animation", () => {
         [],
         viewportHeight,
       );
-      expected.list.scrollTo(expected.list.items.length - 1, {
+      expected.list.scrollTo(expected.list.length - 1, {
         animated: false,
         block: "end",
       });

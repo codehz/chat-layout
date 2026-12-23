@@ -12,7 +12,6 @@ import type {
   Node,
   RendererOptions,
 } from "../types";
-import { shallow } from "../utils";
 
 const MAX_CONSTRAINT_VARIANTS = 8;
 
@@ -28,26 +27,37 @@ type LayoutCacheAccess<C extends CanvasRenderingContext2D> = {
   ): void;
 };
 
+type TextLayoutCacheKey = number | "intrinsic" | "min-content";
+
 type TextLayoutCacheAccess<C extends CanvasRenderingContext2D> = {
-  getTextLayout<T>(node: Node<C>, key: string): T | undefined;
-  setTextLayout<T>(node: Node<C>, key: string, layout: T): void;
+  getTextLayout<T>(node: Node<C>, key: TextLayoutCacheKey): T | undefined;
+  setTextLayout<T>(node: Node<C>, key: TextLayoutCacheKey, layout: T): void;
 };
 
 // The common single constraint needs only one entry. Additional variants form
-// a short newest-first chain, capped at MAX_CONSTRAINT_VARIANTS per node.
-type Variant<T> = {
+// a short newest-first chain, capped at the cache capacity per node.
+type Variant<T, K> = {
   revision: number;
-  key: string;
+  key: K;
   value: T;
-  older: Variant<T> | undefined;
+  older: Variant<T, K> | undefined;
 };
 
-class NodeCache<C extends CanvasRenderingContext2D, T> {
-  #entries = new WeakMap<Node<C>, Variant<T>>();
+class NodeCache<
+  C extends CanvasRenderingContext2D,
+  T,
+  K extends string | number = string,
+> {
+  #entries = new WeakMap<Node<C>, Variant<T, K>>();
   // Avoid retaining a separate concatenated key and its parts on every node.
   #keys = new Map<string, string>();
+  #capacity: number;
 
-  get(node: Node<C>, key: string): T | undefined {
+  constructor(capacity = MAX_CONSTRAINT_VARIANTS) {
+    this.#capacity = capacity;
+  }
+
+  get(node: Node<C>, key: K): T | undefined {
     let entry = this.#entries.get(node);
     if (!entry) return undefined;
     if (entry.revision !== getNodeRevision(node)) {
@@ -61,28 +71,34 @@ class NodeCache<C extends CanvasRenderingContext2D, T> {
     return undefined;
   }
 
-  set(node: Node<C>, key: string, value: T): void {
+  set(node: Node<C>, key: K, value: T): void {
     const revision = getNodeRevision(node);
-    const shared = this.#keys.get(key);
-    if (shared !== undefined) {
-      key = shared;
-    } else {
-      if (this.#keys.size >= 512) this.#keys.clear();
-      this.#keys.set(key, key);
+    if (typeof key === "string") {
+      const shared = this.#keys.get(key);
+      if (shared !== undefined) {
+        key = shared as K;
+      } else {
+        if (this.#keys.size >= 512) this.#keys.clear();
+        this.#keys.set(key, key);
+      }
     }
     const head = this.#entries.get(node);
-    if (!head || head.revision !== revision) {
+    if (!head || head.revision !== revision || this.#capacity <= 1) {
       this.#entries.set(node, { revision, key, value, older: undefined });
       return;
     }
-    let previous: Variant<T> | undefined;
+    let previous: Variant<T, K> | undefined;
     let count = 0;
-    for (let entry: Variant<T> | undefined = head; entry; entry = entry.older) {
+    for (
+      let entry: Variant<T, K> | undefined = head;
+      entry;
+      entry = entry.older
+    ) {
       if (entry.key === key) {
         entry.value = value;
         return;
       }
-      if (++count === MAX_CONSTRAINT_VARIANTS) {
+      if (++count === this.#capacity) {
         previous!.older = undefined;
         break;
       }
@@ -115,13 +131,16 @@ export class BaseRenderer<
   /** Canvas rendering context used by this renderer. */
   graphics: C;
   #ctx: RendererContext<C>;
+  #constraints: LayoutConstraints | undefined;
+  #rootConstraints: Readonly<LayoutConstraints> | undefined;
+  #rootConstraintsWidth: number | undefined;
   #lastWidth: number;
   #cache = new NodeCache<C, Box>();
   #layoutCache = new NodeCache<C, FlexLayoutResult<C>>();
-  #textLayoutCache = new NodeCache<C, unknown>();
+  #textLayoutCache = new NodeCache<C, unknown, TextLayoutCacheKey>(2);
 
   protected get context(): Context<C> {
-    return shallow(this.#ctx);
+    return this.#ctx;
   }
 
   /**
@@ -137,8 +156,29 @@ export class BaseRenderer<
     const self = this;
     this.#ctx = {
       graphics: this.graphics,
+      get constraints() {
+        return self.#constraints;
+      },
       measureNode(node: Node<C>, constraints?: LayoutConstraints) {
         return self.measureNode(node, constraints);
+      },
+      measureMinContentNode(node: Node<C>, constraints?: LayoutConstraints) {
+        return self.#measureMinContentNode(node, constraints);
+      },
+      drawNode(
+        node: Node<C>,
+        x: number,
+        y: number,
+        constraints?: LayoutConstraints,
+      ) {
+        return self.#drawNode(node, x, y, constraints);
+      },
+      hittestNode(
+        node: Node<C>,
+        test: HitTest,
+        constraints?: LayoutConstraints,
+      ) {
+        return self.#hittestNode(node, test, constraints);
       },
       getLayoutResult(node: Node<C>, constraints?: LayoutConstraints) {
         return self.getLayoutResult(node, constraints);
@@ -150,10 +190,10 @@ export class BaseRenderer<
       ) {
         self.setLayoutResult(node, result, constraints);
       },
-      getTextLayout<T>(node: Node<C>, key: string) {
+      getTextLayout<T>(node: Node<C>, key: TextLayoutCacheKey) {
         return self.getTextLayout<T>(node, key);
       },
-      setTextLayout<T>(node: Node<C>, key: string, layout: T) {
+      setTextLayout<T>(node: Node<C>, key: TextLayoutCacheKey, layout: T) {
         self.setTextLayout(node, key, layout);
       },
       invalidateNode: this.invalidateNode.bind(this),
@@ -178,7 +218,7 @@ export class BaseRenderer<
   #clearAllCaches(): void {
     this.#cache = new NodeCache<C, Box>();
     this.#layoutCache = new NodeCache<C, FlexLayoutResult<C>>();
-    this.#textLayoutCache = new NodeCache<C, unknown>();
+    this.#textLayoutCache = new NodeCache<C, unknown, TextLayoutCacheKey>(2);
   }
 
   #syncCachesToViewportWidth(): void {
@@ -190,16 +230,16 @@ export class BaseRenderer<
     this.#lastWidth = width;
   }
 
-  protected getRootConstraints(): LayoutConstraints {
-    return {
-      maxWidth: this.graphics.canvas.clientWidth,
-    };
-  }
-
-  protected getRootContext(): Context<C> {
-    const ctx = this.context;
-    ctx.constraints = this.getRootConstraints();
-    return ctx;
+  protected getRootConstraints(): Readonly<LayoutConstraints> {
+    const width = this.graphics.canvas.clientWidth;
+    if (
+      this.#rootConstraints === undefined ||
+      this.#rootConstraintsWidth !== width
+    ) {
+      this.#rootConstraints = { maxWidth: width };
+      this.#rootConstraintsWidth = width;
+    }
+    return this.#rootConstraints;
   }
 
   protected measureRootNode(node: Node<C>): Box {
@@ -207,13 +247,15 @@ export class BaseRenderer<
   }
 
   protected drawRootNode(node: Node<C>, x = 0, y = 0): boolean {
-    this.measureRootNode(node);
-    return node.draw(this.getRootContext(), x, y);
+    const constraints = this.getRootConstraints();
+    this.measureNode(node, constraints);
+    return this.#drawNode(node, x, y, constraints);
   }
 
   protected hittestRootNode(node: Node<C>, test: HitTest): boolean {
-    this.measureRootNode(node);
-    return node.hittest(this.getRootContext(), test);
+    const constraints = this.getRootConstraints();
+    this.measureNode(node, constraints);
+    return this.#hittestNode(node, test, constraints);
   }
 
   /**
@@ -254,12 +296,19 @@ export class BaseRenderer<
     this.#layoutCache.set(node, constraintKey(constraints), result);
   }
 
-  protected getTextLayout<T>(node: Node<C>, key: string): T | undefined {
+  protected getTextLayout<T>(
+    node: Node<C>,
+    key: TextLayoutCacheKey,
+  ): T | undefined {
     this.#syncCachesToViewportWidth();
     return this.#textLayoutCache.get(node, key) as T | undefined;
   }
 
-  protected setTextLayout<T>(node: Node<C>, key: string, layout: T): void {
+  protected setTextLayout<T>(
+    node: Node<C>,
+    key: TextLayoutCacheKey,
+    layout: T,
+  ): void {
     this.#syncCachesToViewportWidth();
     this.#textLayoutCache.set(node, key, layout);
   }
@@ -272,13 +321,66 @@ export class BaseRenderer<
     const key = constraintKey(constraints);
     const cached = this.#cache.get(node, key);
     if (cached != null) return cached;
-    const ctx = this.context;
-    if (constraints != null) {
-      ctx.constraints = constraints;
+    const previous = this.#constraints;
+    this.#constraints = constraints;
+    try {
+      const result = node.measure(this.#ctx);
+      this.#cache.set(node, key, result);
+      return result;
+    } finally {
+      this.#constraints = previous;
     }
-    const result = node.measure(ctx);
-    this.#cache.set(node, key, result);
-    return result;
+  }
+
+  /**
+   * Measures the min-content size of a node, preferring its dedicated implementation.
+   */
+  #measureMinContentNode(node: Node<C>, constraints?: LayoutConstraints): Box {
+    if (node.measureMinContent === undefined) {
+      return this.measureNode(node, constraints);
+    }
+    const previous = this.#constraints;
+    this.#constraints = constraints;
+    try {
+      return node.measureMinContent(this.#ctx);
+    } finally {
+      this.#constraints = previous;
+    }
+  }
+
+  /**
+   * Draws a node under optional constraints without measuring it first.
+   */
+  #drawNode(
+    node: Node<C>,
+    x: number,
+    y: number,
+    constraints?: LayoutConstraints,
+  ): boolean {
+    const previous = this.#constraints;
+    this.#constraints = constraints;
+    try {
+      return node.draw(this.#ctx, x, y);
+    } finally {
+      this.#constraints = previous;
+    }
+  }
+
+  /**
+   * Hit-tests a node under optional constraints without measuring it first.
+   */
+  #hittestNode(
+    node: Node<C>,
+    test: HitTest,
+    constraints?: LayoutConstraints,
+  ): boolean {
+    const previous = this.#constraints;
+    this.#constraints = constraints;
+    try {
+      return node.hittest(this.#ctx, test);
+    } finally {
+      this.#constraints = previous;
+    }
   }
 }
 

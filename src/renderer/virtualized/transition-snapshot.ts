@@ -1,4 +1,4 @@
-import type { ListViewportMetrics, VisibleWindow } from "./solver";
+import type { ListReader, ListViewportMetrics, VisibleWindow } from "./solver";
 import type {
   BoundaryInsertDirection,
   VisibleRange,
@@ -64,7 +64,7 @@ export class VisibilitySnapshot<T extends {}> {
   capture(
     window: VisibleWindow<unknown>,
     _resolutionPath: readonly number[],
-    items: readonly T[],
+    items: ListReader<T>,
     viewport: ListViewportMetrics,
     snapshotState: ListScrollStateSnapshot,
     readVisibleRange: (top: number, height: number) => VisibleRange | undefined,
@@ -95,7 +95,7 @@ export class VisibilitySnapshot<T extends {}> {
       topMostY = Math.min(topMostY, y);
       bottomMostY = Math.max(bottomMostY, y + height);
 
-      const item = items[index];
+      const item = items.at(index);
       if (item != null && readOuterVisibleRange(y, height) != null) {
         nextDrawnItems.add(item);
         nextMinDrawnIndex = Math.min(nextMinDrawnIndex, index);

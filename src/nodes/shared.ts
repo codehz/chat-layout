@@ -6,7 +6,6 @@ import type {
   LayoutConstraints,
   Node,
 } from "../types";
-import { shallow } from "../utils";
 
 type LayoutCacheAccess<C extends CanvasRenderingContext2D> = {
   getLayoutResult(
@@ -22,15 +21,6 @@ type LayoutCacheAccess<C extends CanvasRenderingContext2D> = {
 
 type LayoutContext<C extends CanvasRenderingContext2D> = Context<C> &
   LayoutCacheAccess<C>;
-
-export function withConstraints<C extends CanvasRenderingContext2D>(
-  ctx: Context<C>,
-  constraints: LayoutConstraints | undefined,
-): Context<C> {
-  const next = shallow(ctx);
-  next.constraints = constraints;
-  return next;
-}
 
 function getLayoutContext<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
@@ -73,10 +63,11 @@ export function drawLayoutChildren<C extends CanvasRenderingContext2D>(
 
   let result = false;
   for (const childResult of layoutResult.children) {
-    const childDrawn = childResult.node.draw(
-      withConstraints(ctx, childResult.constraints),
+    const childDrawn = ctx.drawNode(
+      childResult.node,
       x + childResult.contentBox.x,
       y + childResult.contentBox.y,
+      childResult.constraints,
     );
     result = childDrawn || result;
   }
@@ -99,9 +90,13 @@ export function hittestLayoutChildren<C extends CanvasRenderingContext2D>(
     return false;
   }
 
-  return hit.child.node.hittest(withConstraints(ctx, hit.child.constraints), {
-    ...test,
-    x: hit.localX,
-    y: hit.localY,
-  });
+  return ctx.hittestNode(
+    hit.child.node,
+    {
+      ...test,
+      x: hit.localX,
+      y: hit.localY,
+    },
+    hit.child.constraints,
+  );
 }

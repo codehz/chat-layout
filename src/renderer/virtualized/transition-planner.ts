@@ -205,7 +205,7 @@ export function planBoundaryInsertTransition<
   );
   const entries: StoredTransitionEntry<C, T>[] = [];
   for (let index = start; index < end; index += 1) {
-    const item = ctx.items[index];
+    const item = ctx.items.at(index);
     if (item == null) {
       continue;
     }

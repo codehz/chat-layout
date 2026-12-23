@@ -1,5 +1,7 @@
 import { VIEWPORT_BOUNDARY_EPSILON } from "./virtualized-types";
 
+export type ListReader<T> = Pick<ReadonlyArray<T>, "length" | "at" | "indexOf">;
+
 export type ListAnchorMode = "top" | "bottom";
 
 export type ListUnderflowAlign = "top" | "bottom";
@@ -147,7 +149,7 @@ export function normalizeVisibleState(
 }
 
 export function resolveVisibleWindow<T, V>(
-  items: readonly T[],
+  items: ListReader<T>,
   state: VisibleListState,
   viewportHeight: number | ListViewportMetrics,
   resolveItem: (item: T, idx: number) => ResolvedItem<V>,
@@ -181,7 +183,7 @@ export function resolveVisibleWindow<T, V>(
         offset = 0;
       } else {
         for (let i = position - 1; i >= 0; i -= 1) {
-          const { height } = readResolvedItem(items[i]!, i);
+          const { height } = readResolvedItem(items.at(i)!, i);
           position = i;
           offset -= height;
           if (offset <= 0) {
@@ -198,7 +200,7 @@ export function resolveVisibleWindow<T, V>(
     const drawList: VisibleWindowEntry<V>[] = [];
     let deferredTail = false;
     for (let i = position; i < items.length; i += 1) {
-      const { value, height, deferred } = readResolvedItem(items[i]!, i);
+      const { value, height, deferred } = readResolvedItem(items.at(i)!, i);
       if (y + height > 0) {
         drawList.push({ index: i, value, offset: y, height });
         drawLength += height;
@@ -243,7 +245,7 @@ export function resolveVisibleWindow<T, V>(
         y = offset += shift;
         let lastIdx = -1;
         for (let i = position - 1; i >= 0; i -= 1) {
-          const { value, height } = readResolvedItem(items[i]!, i);
+          const { value, height } = readResolvedItem(items.at(i)!, i);
           drawLength += height;
           y -= height;
           drawList.push({ index: i, value, offset: y - shift, height });
@@ -290,7 +292,7 @@ export function resolveVisibleWindow<T, V>(
       offset = 0;
     } else {
       for (let i = position + 1; i < items.length; i += 1) {
-        const { height } = readResolvedItem(items[i]!, i);
+        const { height } = readResolvedItem(items.at(i)!, i);
         position = i;
         offset += height;
         if (offset > 0) {
@@ -306,7 +308,7 @@ export function resolveVisibleWindow<T, V>(
   let y = contentHeight + offset;
   const drawList: VisibleWindowEntry<V>[] = [];
   for (let i = position; i >= 0; i -= 1) {
-    const { value, height } = readResolvedItem(items[i]!, i);
+    const { value, height } = readResolvedItem(items.at(i)!, i);
     y -= height;
     if (y <= contentHeight) {
       drawList.push({ index: i, value, offset: y, height });
@@ -328,7 +330,7 @@ export function resolveVisibleWindow<T, V>(
     if (drawLength < contentHeight) {
       y = drawLength;
       for (let i = position + 1; i < items.length; i += 1) {
-        const { value, height } = readResolvedItem(items[i]!, i);
+        const { value, height } = readResolvedItem(items.at(i)!, i);
         drawList.push({ index: i, value, offset: y - shift, height });
         y = drawLength += height;
         if (height > Number.EPSILON) {
@@ -438,7 +440,7 @@ function finalizeVisibleWindowResult<T>(
 }
 
 function extendVisibleWindowToOuterBounds<T, V>(
-  items: readonly T[],
+  items: ListReader<T>,
   window: VisibleWindow<V>,
   viewport: ListViewportMetrics,
   resolveItem: (item: T, idx: number) => ResolvedItem<V>,
@@ -467,7 +469,10 @@ function extendVisibleWindowToOuterBounds<T, V>(
     const prevIdx = topIdx - 1;
     if (topY <= viewport.outerContentTop && topY < -VIEWPORT_BOUNDARY_EPSILON)
       break;
-    const { value, height, deferred } = resolveItem(items[prevIdx]!, prevIdx);
+    const { value, height, deferred } = resolveItem(
+      items.at(prevIdx)!,
+      prevIdx,
+    );
     const prevY = topY - height;
     if (topY <= viewport.outerContentTop && (height > 0 || deferred)) {
       break;
@@ -491,7 +496,10 @@ function extendVisibleWindowToOuterBounds<T, V>(
       bottomY > viewport.contentHeight + VIEWPORT_BOUNDARY_EPSILON
     )
       break;
-    const { value, height, deferred } = resolveItem(items[nextIdx]!, nextIdx);
+    const { value, height, deferred } = resolveItem(
+      items.at(nextIdx)!,
+      nextIdx,
+    );
     if (bottomY >= viewport.outerContentBottom && (height > 0 || deferred)) {
       break;
     }

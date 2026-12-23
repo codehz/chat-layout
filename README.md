@@ -173,8 +173,12 @@ Notes:
 
 ## Migration notes
 
-- `memoRenderItem(renderItem)` still uses weak object keys. For long-lived lists, pass `{ maxEntries: 256 }` as the second argument to retain only the most recently used items and nodes. Evicted nodes are rebuilt on demand.
-- Use `memoRenderItemBy(keyOf, renderItem)` when list items are primitives.
+- `Text` and `MultilineText` borrow their spans and options. Replace the node to change content or styles; dynamic colors still resolve on each draw.
+- `Context` and `ctx.constraints` are borrowed for synchronous use only. Do not retain or mutate them. Use `ctx.measureNode`, `ctx.measureMinContentNode`, `ctx.drawNode` and `ctx.hittestNode` for children. Pass constraints last; omit for unconstrained calls or pass `ctx.constraints` to inherit.
+- Replace `list.items` with `list.length`, `list.at(index)`, `list.indexOf(item)` or iteration. Renderers expose `renderer.list`. Do not retain iterators across frames. `replaceAll(rows)` preserves scroll; `reset(rows)` clears it.
+- Construction loads immediately. Schedule a frame after writes: `render()` and `hittest()` commit queued mutations in order on entry. Reads do not flush. Keep batch arrays unchanged until consumption; replace immutable items with `update`. Membership errors surface at commit, keeping earlier changes and dropping the rest of that batch. Do not reenter either method on the same list.
+- `ListRenderer` reuses up to 256 recently used row nodes by default. Use a pure `renderItem` factory and set `itemCacheSize` to tune reuse. Visible rows and active transitions may retain additional nodes.
+- Set `itemCacheSize: 0` to rebuild rows on demand or manage reuse yourself with `memoRenderItem` (weak object keys) or `memoRenderItemBy` (custom keys).
 - `memoRenderItemBy()` now uses a bounded LRU cache by default; pass `{ maxEntries: Infinity }` to keep the old unbounded behavior explicitly.
 - `FlexItem` exposes `grow`, `shrink`, and `alignSelf`; `basis` is no longer public.
 - `MultilineText` now uses `align` / `physicalAlign` instead of `alignment`.

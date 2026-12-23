@@ -4,30 +4,13 @@ import {
   replaceNodesParent,
 } from "../internal/node-registry";
 import type { Box, Context, HitTest, LayoutConstraints, Node } from "../types";
-import { shallow } from "../utils";
-
-export function withNodeConstraints<C extends CanvasRenderingContext2D>(
-  ctx: Context<C>,
-  constraints: LayoutConstraints | undefined,
-): Context<C> {
-  if (constraints === ctx.constraints) {
-    return ctx;
-  }
-  const next = shallow(ctx);
-  next.constraints = constraints;
-  return next;
-}
 
 export function measureNodeMinContent<C extends CanvasRenderingContext2D>(
   ctx: Context<C>,
   node: Node<C>,
   constraints: LayoutConstraints | undefined = ctx.constraints,
 ): Box {
-  const nextCtx = withNodeConstraints(ctx, constraints);
-  if (node.measureMinContent != null) {
-    return node.measureMinContent(nextCtx);
-  }
-  return node.measure(nextCtx);
+  return ctx.measureMinContentNode(node, constraints);
 }
 
 /**
@@ -94,7 +77,7 @@ export class Wrapper<C extends CanvasRenderingContext2D> implements Node<C> {
   }
 
   measure(ctx: Context<C>): Box {
-    return this.inner.measure(ctx);
+    return ctx.measureNode(this.inner, ctx.constraints);
   }
 
   measureMinContent(ctx: Context<C>): Box {

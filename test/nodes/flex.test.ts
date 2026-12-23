@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { Fixed, Flex, FlexItem, MultilineText, PaddingBox } from "@src/nodes";
 import { BaseRenderer } from "@src/renderer";
-import type { Context, HitTest, LayoutConstraints, Node } from "@src/types";
+import type { HitTest, LayoutConstraints, Node } from "@src/types";
 import {
   createTextGraphics,
   ensureMockOffscreenCanvas,
@@ -44,19 +44,12 @@ function createGraphics(viewportWidth = 320, viewportHeight = 120): C {
 }
 
 class ConstraintTestRenderer extends BaseRenderer<C> {
-  #contextWithConstraints(constraints?: LayoutConstraints): Context<C> {
-    const ctx = this.context;
-    ctx.constraints = constraints;
-    return ctx;
-  }
-
   measureMinContentNode(node: Node<C>, constraints?: LayoutConstraints) {
-    const ctx = this.#contextWithConstraints(constraints);
-    return node.measureMinContent?.(ctx) ?? node.measure(ctx);
+    return this.context.measureMinContentNode(node, constraints);
   }
 
   drawNode(node: Node<C>, constraints?: LayoutConstraints): boolean {
-    return node.draw(this.#contextWithConstraints(constraints), 0, 0);
+    return this.context.drawNode(node, 0, 0, constraints);
   }
 
   hittestNode(
@@ -64,7 +57,7 @@ class ConstraintTestRenderer extends BaseRenderer<C> {
     test: HitTest,
     constraints?: LayoutConstraints,
   ): boolean {
-    return node.hittest(this.#contextWithConstraints(constraints), test);
+    return this.context.hittestNode(node, test, constraints);
   }
 }
 

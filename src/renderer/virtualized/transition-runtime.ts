@@ -1,5 +1,6 @@
-import type { Box, Context, Node } from "../../types";
+import type { Box, HitTest, Node } from "../../types";
 import type {
+  ListReader,
   ListViewportMetrics,
   ResolvedListLayoutOptions,
   VisibleWindowResult,
@@ -33,7 +34,7 @@ export type VirtualizedRuntime<
   C extends CanvasRenderingContext2D,
   T extends {},
 > = {
-  items: readonly T[];
+  items: ListReader<T>;
   position: number | undefined;
   offset: number;
   renderItem: (item: T) => Node<C>;
@@ -63,7 +64,7 @@ export type TransitionRenderAdapter<
   T extends {},
 > = Pick<VirtualizedRuntime<C, T>, "renderItem" | "measureNode"> & {
   drawNode: (node: Node<C>, x: number, y: number) => boolean;
-  getRootContext: () => Context<C>;
+  hittestNode: (node: Node<C>, test: HitTest) => boolean;
   graphics: C;
 };
 

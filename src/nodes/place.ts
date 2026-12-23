@@ -1,7 +1,7 @@
 import { createRect, findChildAtPoint, getSingleChildLayout } from "../layout";
 import type { Box, Context, HitTest, Node, TextAlign } from "../types";
 import { measureNodeMinContent, Wrapper } from "./base";
-import { readLayoutResult, withConstraints, writeLayoutResult } from "./shared";
+import { readLayoutResult, writeLayoutResult } from "./shared";
 
 function resolveHorizontalOffset(
   align: TextAlign,
@@ -96,11 +96,11 @@ export class Place<C extends CanvasRenderingContext2D> extends Wrapper<C> {
     if (!childResult) {
       return false;
     }
-    const childCtx = withConstraints(ctx, childResult.constraints);
-    return childResult.node.draw(
-      childCtx,
+    return ctx.drawNode(
+      childResult.node,
       x + childResult.rect.x,
       y + childResult.rect.y,
+      childResult.constraints,
     );
   }
 
@@ -115,10 +115,14 @@ export class Place<C extends CanvasRenderingContext2D> extends Wrapper<C> {
       return false;
     }
 
-    return hit.child.node.hittest(withConstraints(ctx, hit.child.constraints), {
-      ...test,
-      x: hit.localX,
-      y: hit.localY,
-    });
+    return ctx.hittestNode(
+      hit.child.node,
+      {
+        ...test,
+        x: hit.localX,
+        y: hit.localY,
+      },
+      hit.child.constraints,
+    );
   }
 }

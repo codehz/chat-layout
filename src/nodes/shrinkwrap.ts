@@ -1,7 +1,7 @@
 import { createRect, findChildAtPoint, getSingleChildLayout } from "../layout";
 import type { Box, Context, HitTest, LayoutConstraints, Node } from "../types";
 import { measureNodeMinContent, Wrapper } from "./base";
-import { readLayoutResult, withConstraints, writeLayoutResult } from "./shared";
+import { readLayoutResult, writeLayoutResult } from "./shared";
 
 export interface ShrinkWrapOptions {
   tolerance?: number;
@@ -143,10 +143,11 @@ export class ShrinkWrap<C extends CanvasRenderingContext2D> extends Wrapper<C> {
       return false;
     }
 
-    return childResult.node.draw(
-      withConstraints(ctx, childResult.constraints),
+    return ctx.drawNode(
+      childResult.node,
       x + childResult.rect.x,
       y + childResult.rect.y,
+      childResult.constraints,
     );
   }
 
@@ -161,11 +162,15 @@ export class ShrinkWrap<C extends CanvasRenderingContext2D> extends Wrapper<C> {
       return false;
     }
 
-    return hit.child.node.hittest(withConstraints(ctx, hit.child.constraints), {
-      ...test,
-      x: hit.localX,
-      y: hit.localY,
-    });
+    return ctx.hittestNode(
+      hit.child.node,
+      {
+        ...test,
+        x: hit.localX,
+        y: hit.localY,
+      },
+      hit.child.constraints,
+    );
   }
 
   #writeLayout(

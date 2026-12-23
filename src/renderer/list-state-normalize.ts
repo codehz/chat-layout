@@ -31,31 +31,6 @@ export function isObjectIdentityCandidate(value: unknown): value is object {
     (typeof value === "object" && value !== null) || typeof value === "function"
   );
 }
-export function assertUniqueItemReferences<T extends {}>(
-  items: readonly T[],
-  existingItems?: readonly T[],
-): void {
-  if (items.length <= 1) {
-    const item = items[0];
-    if (isObjectIdentityCandidate(item) && existingItems?.includes(item)) {
-      throw new Error("ListState items must use unique object references.");
-    }
-    return;
-  }
-  const seen = new Set<T>();
-  for (const item of items) {
-    if (!isObjectIdentityCandidate(item)) continue;
-    if (seen.has(item))
-      throw new Error("ListState items must use unique object references.");
-    seen.add(item);
-  }
-  if (existingItems == null || seen.size === 0) return;
-  for (const item of existingItems) {
-    if (seen.has(item))
-      throw new Error("ListState items must use unique object references.");
-  }
-}
-
 function normalizeAnimationDuration(
   duration: number | undefined,
 ): { duration?: number } | undefined {

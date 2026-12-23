@@ -12,7 +12,7 @@ import {
   shouldJustifyLine,
 } from "@src/text/justify";
 import { readPreparedText } from "@src/text/plain-core";
-import type { InlineSpan } from "@src/types";
+import type { DynValue, InlineSpan } from "@src/types";
 import { ensureMockOffscreenCanvas } from "@test/helpers/graphics";
 import { ConstraintTestRenderer } from "@test/helpers/renderer-fixtures";
 
@@ -135,6 +135,66 @@ function getSingleLineInfo(
 
 function parsePx(value: string): number {
   return Number.parseFloat(value);
+}
+
+type JustifyVariant = {
+  name: string;
+  create(color: DynValue<C, string>): MultilineText<C>;
+};
+
+const JUSTIFY_VARIANTS: JustifyVariant[] = [
+  {
+    name: "plain",
+    create: (color) =>
+      new MultilineText<C>("aa bb cc dd", {
+        lineHeight: 20,
+        font: "16px sans-serif",
+        color,
+        justify: true,
+      }),
+  },
+  {
+    name: "rich",
+    create: (color) =>
+      new MultilineText<C>(
+        [
+          { text: "aa bb ", color },
+          { text: "cc dd", color },
+        ] satisfies InlineSpan<C>[],
+        {
+          lineHeight: 20,
+          font: "16px sans-serif",
+          color,
+          justify: true,
+        },
+      ),
+  },
+];
+
+function justifyGeometry(draws: JustifyRecordedDraw[]) {
+  return draws.map((draw) => ({
+    text: draw.text,
+    x: draw.x,
+    y: draw.y,
+    font: draw.font,
+    textAlign: draw.textAlign,
+    wordSpacing: draw.wordSpacing,
+    letterSpacing: draw.letterSpacing,
+  }));
+}
+
+function drawFreshJustify(
+  variant: JustifyVariant,
+  maxWidth: number,
+): JustifyRecordedDraw[] {
+  resetJustifySupportedCache();
+  const draws: JustifyRecordedDraw[] = [];
+  const renderer = new ConstraintTestRenderer(
+    createJustifyRecordingGraphics(draws),
+    {},
+  );
+  renderer.drawNode(variant.create("#111"), { maxWidth });
+  return draws;
 }
 
 // --- Unit Tests ---
@@ -777,4 +837,63 @@ describe("rich text justify integration", () => {
     const lastDraw = draws[draws.length - 1];
     expect(lastDraw!.wordSpacing).toBe("0px");
   });
+});
+
+describe("cached justified block layout", () => {
+  for (const variant of JUSTIFY_VARIANTS) {
+    test(`${variant.name} justify redraws identically and resolves function color again`, () => {
+      resetJustifySupportedCache();
+      let color = "#111";
+      const draws: JustifyRecordedDraw[] = [];
+      const renderer = new ConstraintTestRenderer(
+        createJustifyRecordingGraphics(draws),
+        {},
+      );
+      const node = variant.create(() => color);
+
+      renderer.drawNode(node, { maxWidth: 80 });
+      const first = draws.splice(0);
+      color = "#c00";
+      renderer.drawNode(node, { maxWidth: 80 });
+      const second = draws.splice(0);
+
+      expect(first.length).toBeGreaterThanOrEqual(2);
+      expect(second.length).toBe(first.length);
+      expect(
+        first[0]!.wordSpacing !== "0px" || first[0]!.letterSpacing !== "0px",
+      ).toBe(true);
+      expect(first.at(-1)!.wordSpacing).toBe("0px");
+      expect(first.at(-1)!.letterSpacing).toBe("0px");
+      expect(justifyGeometry(second)).toEqual(justifyGeometry(first));
+      expect(first.every((draw) => draw.fillStyle === "#111")).toBe(true);
+      expect(second.every((draw) => draw.fillStyle === "#c00")).toBe(true);
+    });
+
+    test(`${variant.name} justify matches fresh nodes after width changes and invalidation`, () => {
+      resetJustifySupportedCache();
+      const draws: JustifyRecordedDraw[] = [];
+      const renderer = new ConstraintTestRenderer(
+        createJustifyRecordingGraphics(draws),
+        {},
+      );
+      const node = variant.create("#111");
+
+      renderer.drawNode(node, { maxWidth: 80 });
+      const first80 = draws.splice(0);
+      expect(first80).toEqual(drawFreshJustify(variant, 80));
+
+      renderer.drawNode(node, { maxWidth: 56 });
+      const at56 = draws.splice(0);
+      expect(at56).toEqual(drawFreshJustify(variant, 56));
+
+      renderer.drawNode(node, { maxWidth: 80 });
+      const back80 = draws.splice(0);
+      expect(back80).toEqual(drawFreshJustify(variant, 80));
+
+      renderer.invalidateNode(node);
+      renderer.drawNode(node, { maxWidth: 80 });
+      const afterInvalidate = draws.splice(0);
+      expect(afterInvalidate).toEqual(drawFreshJustify(variant, 80));
+    });
+  }
 });

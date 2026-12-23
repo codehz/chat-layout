@@ -23,6 +23,9 @@ export interface ListRendererOptions<
   C extends CanvasRenderingContext2D,
   T extends {},
 > extends ListLayoutOptions {
+  /** Maximum reusable row nodes. Defaults to 256; zero disables reuse. */
+  itemCacheSize?: number;
+  /** Pure factory; repeated reads of the same item may reuse its node. */
   renderItem: (item: T) => Node<C>;
   list: ListState<T>;
 }
@@ -73,7 +76,7 @@ export class ListRenderer<
     now: number,
   ) {
     return resolveVisibleWindow(
-      this.items,
+      this.list,
       state,
       resolveListViewport(
         this.graphics.canvas.clientHeight,
@@ -89,7 +92,7 @@ export class ListRenderer<
   }
 
   protected _normalizeListState(state: VisibleListState): NormalizedListState {
-    return normalizeVisibleState(this.items.length, state, this.#layout);
+    return normalizeVisibleState(this.list.length, state, this.#layout);
   }
 
   protected _readAnchor(
@@ -97,7 +100,7 @@ export class ListRenderer<
     readItemHeight: (index: number) => number,
   ): number {
     return readAnchorFromState(
-      this.items.length,
+      this.list.length,
       state,
       this.#layout.anchorMode,
       readItemHeight,
@@ -106,7 +109,7 @@ export class ListRenderer<
 
   protected _applyAnchor(anchor: number): void {
     const state = applyAnchorToState(
-      this.items.length,
+      this.list.length,
       anchor,
       this.#layout.anchorMode,
       this._getItemHeight.bind(this),
@@ -122,7 +125,7 @@ export class ListRenderer<
     block: NonNullable<ScrollToOptions["block"]>,
   ): number {
     return getTargetAnchorForItem(
-      this.items.length,
+      this.list.length,
       index,
       block,
       this.#layout.anchorMode,

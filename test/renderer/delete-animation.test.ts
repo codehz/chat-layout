@@ -28,7 +28,7 @@ describe("delete animation", () => {
     list.delete(item);
     renderer.render();
     expect(draws.map((d) => d.id)).toEqual(["tail"]);
-    expect(list.items.map((i) => i.id)).toEqual(["tail"]);
+    expect(Array.from(list, (i) => i.id)).toEqual(["tail"]);
   });
 
   test("top-anchor fades out and shrinks slot height when deleting", () => {
@@ -52,7 +52,7 @@ describe("delete animation", () => {
       expect(draws.find((d) => d.id === "item")?.alpha).toBeCloseTo(1);
       expect(draws.find((d) => d.id === "tail")?.y).toBeCloseTo(20);
       expectFiniteFeedback(feedbackAtStart);
-      expect(list.items.map((i) => i.id)).toEqual(["item", "tail"]);
+      expect(Array.from(list, (i) => i.id)).toEqual(["item", "tail"]);
 
       now.current = 50;
       draws.length = 0;
@@ -62,14 +62,14 @@ describe("delete animation", () => {
       expect(draws.find((d) => d.id === "item")?.alpha).toBeCloseTo(0.5);
       expect(draws.find((d) => d.id === "tail")?.y).toBeCloseTo(10);
       expectFiniteFeedback(feedbackAtMid);
-      expect(list.items.map((i) => i.id)).toEqual(["item", "tail"]);
+      expect(Array.from(list, (i) => i.id)).toEqual(["item", "tail"]);
 
       now.current = 100;
       draws.length = 0;
       expect(renderer.render()).toBe(false);
       expect(draws.map((d) => d.id)).toEqual(["tail"]);
       expect(draws.find((d) => d.id === "tail")?.y).toBeCloseTo(0);
-      expect(list.items.map((i) => i.id)).toEqual(["tail"]);
+      expect(Array.from(list, (i) => i.id)).toEqual(["tail"]);
     } finally {
       restoreNow();
     }
@@ -446,7 +446,7 @@ describe("delete animation", () => {
 
       expect(renderer.render()).toBe(false);
       expect(draws.map((d) => d.id)).toEqual(["head", "middle"]);
-      expect(list.items.map((i) => i.id)).toEqual(["head", "middle"]);
+      expect(Array.from(list, (i) => i.id)).toEqual(["head", "middle"]);
     } finally {
       restoreNow();
     }
@@ -477,12 +477,12 @@ describe("delete animation", () => {
       draws.length = 0;
       expect(renderer.render()).toBe(true);
       expect(draws.map((d) => d.id)).not.toContain("item");
-      expect(list.items.map((i) => i.id)).not.toContain("item");
+      expect(Array.from(list, (i) => i.id)).not.toContain("item");
 
       draws.length = 0;
       expect(renderer.render()).toBe(false);
       expect(draws.map((d) => d.id)).not.toContain("item");
-      expect(list.items.map((i) => i.id)).not.toContain("item");
+      expect(Array.from(list, (i) => i.id)).not.toContain("item");
     } finally {
       restoreNow();
     }
@@ -514,7 +514,7 @@ describe("delete animation", () => {
       expect(renderer.render()).toBe(true);
       expect(draws.map((draw) => draw.id)).toEqual(["middle"]);
       expect(readDrawY(draws, "middle")).toBeCloseTo(0);
-      expect(list.items.map((current) => current.id)).toEqual([
+      expect(Array.from(list, (current) => current.id)).toEqual([
         "middle",
         "tail",
       ]);
@@ -526,7 +526,7 @@ describe("delete animation", () => {
       expect(renderer.render()).toBe(false);
       expect(draws.map((draw) => draw.id)).toEqual(["middle"]);
       expect(readDrawY(draws, "middle")).toBeCloseTo(0);
-      expect(list.items.map((current) => current.id)).toEqual([
+      expect(Array.from(list, (current) => current.id)).toEqual([
         "middle",
         "tail",
       ]);
@@ -535,7 +535,7 @@ describe("delete animation", () => {
       draws.length = 0;
       expect(renderer.render()).toBe(false);
       expect(readDrawY(draws, "middle")).toBeCloseTo(0);
-      expect(list.items.map((current) => current.id)).toEqual([
+      expect(Array.from(list, (current) => current.id)).toEqual([
         "middle",
         "tail",
       ]);
@@ -634,7 +634,7 @@ describe("delete animation", () => {
       expect(Math.abs(readDrawY(draws, "tail")! - tailAt99!)).toBeLessThan(
         0.05,
       );
-      expect(list.items.map((item) => item.id)).toEqual(["middle", "tail"]);
+      expect(Array.from(list, (item) => item.id)).toEqual(["middle", "tail"]);
       expect(list.position).toBe(1);
       expect(list.offset).toBeCloseTo(20, 2);
     } finally {
@@ -681,7 +681,7 @@ describe("delete animation", () => {
       expect(Math.abs(readDrawY(draws, "tail")! - tailAt99!)).toBeLessThan(
         0.05,
       );
-      expect(list.items.map((item) => item.id)).toEqual(["head", "tail"]);
+      expect(Array.from(list, (item) => item.id)).toEqual(["head", "tail"]);
       expect(list.position).toBe(1);
       expect(list.offset).toBeCloseTo(20, 2);
     } finally {
@@ -716,7 +716,7 @@ describe("delete animation", () => {
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "head"]);
       expect(readDrawY(draws, "middle")).toBeCloseTo(0);
       expect(readDrawY(draws, "head")).toBeCloseTo(-40);
-      expect(list.items.map((current) => current.id)).toEqual([
+      expect(Array.from(list, (current) => current.id)).toEqual([
         "head",
         "middle",
       ]);
@@ -728,7 +728,7 @@ describe("delete animation", () => {
       expect(draws.map((draw) => draw.id)).toEqual(["middle", "head"]);
       expect(readDrawY(draws, "middle")).toBeCloseTo(0);
       expect(readDrawY(draws, "head")).toBeCloseTo(-40);
-      expect(list.items.map((current) => current.id)).toEqual([
+      expect(Array.from(list, (current) => current.id)).toEqual([
         "head",
         "middle",
       ]);
@@ -736,7 +736,7 @@ describe("delete animation", () => {
       now.current = 100;
       draws.length = 0;
       expect(renderer.render()).toBe(false);
-      expect(list.items.map((current) => current.id)).toEqual([
+      expect(Array.from(list, (current) => current.id)).toEqual([
         "head",
         "middle",
       ]);
@@ -763,7 +763,7 @@ describe("delete animation", () => {
       draws.length = 0;
       renderer.render();
       expect(draws.map((d) => d.id)).toEqual(["tail"]);
-      expect(list.items.map((i) => i.id)).toEqual(["tail"]);
+      expect(Array.from(list, (i) => i.id)).toEqual(["tail"]);
     } finally {
       restoreNow();
     }

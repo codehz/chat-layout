@@ -249,10 +249,25 @@ export interface Context<C extends CanvasRenderingContext2D> {
   graphics: C;
 
   /** Active layout constraints for the current call stack. */
-  constraints?: LayoutConstraints;
+  readonly constraints?: Readonly<LayoutConstraints>;
 
   /** Measures another node under optional constraints. */
   measureNode(node: Node<C>, constraints?: LayoutConstraints): Box;
+  /** Measures the intrinsic min-content size of a node. */
+  measureMinContentNode(node: Node<C>, constraints?: LayoutConstraints): Box;
+  /** Draws a child node under optional constraints. */
+  drawNode(
+    node: Node<C>,
+    x: number,
+    y: number,
+    constraints?: LayoutConstraints,
+  ): boolean;
+  /** Hit-tests a child node under optional constraints. */
+  hittestNode(
+    node: Node<C>,
+    test: HitTest,
+    constraints?: LayoutConstraints,
+  ): boolean;
   /** Invalidates cached measurements for a node and its ancestors. */
   invalidateNode(node: Node<C>): void;
   /** Resolves a dynamic value against the current graphics context. */

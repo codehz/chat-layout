@@ -4,7 +4,6 @@ import {
   initRenderFeedback,
   ListRenderer,
   ListState,
-  memoRenderItem,
   type TextJustifyMode,
   type TextOverflowWrapMode,
 } from "..";
@@ -20,7 +19,9 @@ const preview = el<HTMLCanvasElement>("node");
 const debug = new DebugRenderer(preview.getContext("2d")!, {});
 const feedback = initRenderFeedback();
 const index = input("index");
-const pending = new WeakSet<Message>();
+let pending = new WeakSet<Message>();
+const pendingUpdates = new Set<Message>();
+let pendingSelection: Message | undefined;
 let list = new ListState<Message>();
 let renderer: ListRenderer<CanvasRenderingContext2D, Message>;
 let hovered: number | undefined;
@@ -57,18 +58,15 @@ function buildRenderer() {
     padding: padding(),
     anchorMode: select("anchor") as "top" | "bottom",
     underflowAlign: select("underflow") as "top" | "bottom",
-    renderItem: memoRenderItem(
-      (item: Message) =>
-        messageRow(item, {
-          ...options,
-          hovered: () => hovered === item.id,
-          onHit: ({ type }) => {
-            hovered = item.id;
-            if (type !== "hover") mutate(item, type === "auxclick");
-          },
-        }),
-      { maxEntries: 256 },
-    ),
+    renderItem: (item: Message) =>
+      messageRow(item, {
+        ...options,
+        hovered: () => hovered === item.id,
+        onHit: ({ type }) => {
+          hovered = item.id;
+          if (type !== "hover") mutate(item, type === "auxclick");
+        },
+      }),
   });
   hovered = undefined;
   requestDraw();
@@ -111,6 +109,13 @@ function draw() {
   scheduled = false;
   fit(canvas);
   if (renderer.render(feedback)) requestDraw();
+  pendingUpdates.clear();
+  const selected = pendingSelection;
+  pendingSelection = undefined;
+  if (selected) {
+    const i = list.indexOf(selected);
+    if (i >= 0) index.value = String(i);
+  }
   const { clientWidth: w, clientHeight: h } = canvas;
   if (input("overlay").checked) {
     const { top = 0, bottom = 0 } = renderer.padding;
@@ -118,8 +123,8 @@ function draw() {
     ctx.fillRect(0, 0, w, top);
     ctx.fillRect(0, h - bottom, w, bottom);
   }
-  const count = list.items.length;
-  const item = list.items[index.valueAsNumber];
+  const count = list.length;
+  const item = list.at(index.valueAsNumber);
   index.max = String(Math.max(count - 1, 0));
   el("target").textContent = item ? `#${item.id}` : "无有效目标";
   el("recall").textContent = item?.recalled ? "恢复" : "撤回";
@@ -144,16 +149,18 @@ function draw() {
 
 const animated = () => input("animate").checked;
 function mutate(item: Message, remove: boolean) {
-  const i = list.items.indexOf(item);
-  if (i < 0 || pending.has(item)) return;
-  index.value = String(
-    remove ? Math.max(0, Math.min(i, list.items.length - 2)) : i,
-  );
+  pendingSelection = undefined;
+  const i = list.indexOf(item);
+  if (i < 0 || pending.has(item) || pendingUpdates.has(item)) return;
+  index.value = String(remove ? Math.max(0, Math.min(i, list.length - 2)) : i);
   const animation = { duration: animated() ? 280 : 0 };
   if (remove) {
     pending.add(item);
     list.delete(item, animation);
-  } else list.update(item, toggleRecall(item), animation);
+  } else {
+    pendingUpdates.add(item);
+    list.update(item, toggleRecall(item), animation);
+  }
   report(
     `${remove ? "删除" : item.recalled ? "恢复" : "撤回"}消息 #${item.id}`,
   );
@@ -167,9 +174,9 @@ function insert(count: number, before = false, content?: string) {
     duration: animated() ? 220 : 0,
     autoFollow: input("follow").checked,
   };
+  pendingSelection = before ? items[0] : items[items.length - 1];
   if (before) list.unshiftAll(items, options);
   else list.pushAll(items, options);
-  index.value = String(before ? 0 : list.items.length - 1);
   report(`${before ? "前插" : "追加"} ${count} 条消息`);
 }
 let timer: number | undefined;
@@ -181,6 +188,9 @@ function stream(enabled: boolean) {
 }
 function reset(count = Number(select("scene"))) {
   stream(false);
+  pending = new WeakSet<Message>();
+  pendingUpdates.clear();
+  pendingSelection = undefined;
   list = new ListState(samples(count));
   nextId = count + 1;
   index.value = String(Math.max(0, count - 1));
@@ -194,21 +204,25 @@ el("prepend").onclick = () => insert(1, true);
 el("append").onclick = () => insert(1);
 el("batch").onclick = () => insert(100);
 el("stream").onclick = () => stream(timer === undefined);
-index.oninput = requestDraw;
+index.oninput = () => {
+  pendingSelection = undefined;
+  requestDraw();
+};
 for (const id of ["remove", "recall"])
   el(id).onclick = () => {
-    const item = list.items[index.valueAsNumber];
+    const item = list.at(index.valueAsNumber);
     if (item) mutate(item, id === "remove");
   };
 function jump(target: number, block: "start" | "center" | "end") {
-  if (!list.items[target]) return;
+  pendingSelection = undefined;
+  if (!list.at(target)) return;
   index.value = String(target);
   list.scrollTo(target, { animated: animated(), block });
   report(`定位到索引 ${target} · ${block}`);
 }
 el("top").onclick = () => jump(0, "start");
-el("middle").onclick = () => jump(Math.floor(list.items.length / 2), "center");
-el("bottom").onclick = () => jump(list.items.length - 1, "end");
+el("middle").onclick = () => jump(Math.floor(list.length / 2), "center");
+el("bottom").onclick = () => jump(list.length - 1, "end");
 el("jump").onclick = () =>
   jump(index.valueAsNumber, select("block") as "start" | "center" | "end");
 const form = el<HTMLFormElement>("compose");
@@ -244,12 +258,16 @@ el("layout").oninput = (e) => {
   if (e.target === input("padding")) renderer.padding = padding();
   else {
     // A new renderer must not inherit pending deletions owned by the old one.
+    renderer.render(feedback);
+    pendingUpdates.clear();
     const anchor =
       select("anchor") === "top" ? feedback.minIdx : feedback.maxIdx;
-    const target = list.items[anchor];
-    list = new ListState(list.items.filter((item) => !pending.has(item)));
+    const target = list.at(anchor);
+    const items: Message[] = [];
+    for (const item of list) if (!pending.has(item)) items.push(item);
+    list = new ListState(items);
     buildRenderer();
-    const i = list.items.indexOf(target);
+    const i = target ? list.indexOf(target) : -1;
     if (i >= 0) list.scrollTo(i, { animated: false });
   }
   requestDraw();
@@ -270,7 +288,7 @@ canvas.onwheel = (e) => {
 };
 canvas.onkeydown = (e) => {
   if (e.key === "Home") jump(0, "start");
-  else if (e.key === "End") jump(list.items.length - 1, "end");
+  else if (e.key === "End") jump(list.length - 1, "end");
   else if (e.key === "ArrowUp" || e.key === "ArrowDown")
     scroll(e.key === "ArrowUp" ? 48 : -48);
   else return;

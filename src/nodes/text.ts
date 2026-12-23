@@ -40,8 +40,8 @@ export class MultilineText<
    * @param options Text layout and drawing options.
    */
   constructor(
-    readonly text: string | InlineSpan<C>[],
-    readonly options: MultilineTextOptions<C>,
+    readonly text: string | readonly Readonly<InlineSpan<C>>[],
+    readonly options: Readonly<MultilineTextOptions<C>>,
   ) {}
 
   measure(ctx: Context<C>): Box {
@@ -50,7 +50,7 @@ export class MultilineText<
   }
 
   measureMinContent(ctx: Context<C>): Box {
-    const { width, lineCount } = measureMinContent(this, ctx, "multi");
+    const { width, lineCount } = measureMinContent(this, ctx);
     return { width, height: lineCount * this.options.lineHeight };
   }
 
@@ -75,8 +75,8 @@ export class Text<C extends CanvasRenderingContext2D> implements Node<C> {
    * @param options Text layout and drawing options.
    */
   constructor(
-    readonly text: string | InlineSpan<C>[],
-    readonly options: TextOptions<C>,
+    readonly text: string | readonly Readonly<InlineSpan<C>>[],
+    readonly options: Readonly<TextOptions<C>>,
   ) {}
 
   measure(ctx: Context<C>): Box {
@@ -88,7 +88,7 @@ export class Text<C extends CanvasRenderingContext2D> implements Node<C> {
 
   measureMinContent(ctx: Context<C>): Box {
     return {
-      width: measureMinContent(this, ctx, "single").width,
+      width: measureMinContent(this, ctx).width,
       height: this.options.lineHeight,
     };
   }

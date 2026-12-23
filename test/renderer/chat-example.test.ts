@@ -5,7 +5,6 @@ import {
   initRenderFeedback,
   ListRenderer,
   ListState,
-  memoRenderItem,
 } from "@src";
 import {
   createTextGraphics,
@@ -60,9 +59,8 @@ test("narrowing the viewport reflows a cached long token without losing the bott
   const renderer = new ListRenderer(ctx, {
     list,
     anchorMode: "bottom",
-    renderItem: memoRenderItem((item: Message) =>
+    renderItem: (item: Message) =>
       messageRow(item, { onHit: () => hits.push(item.id) }),
-    ),
   });
   const feedback = initRenderFeedback();
   renderer.render(feedback);
@@ -85,10 +83,10 @@ test("a large history jumps to a middle row without constructing every bubble", 
   const built = new Set<Message>();
   const renderer = new ListRenderer(ctx, {
     list,
-    renderItem: memoRenderItem((item: Message) => {
+    renderItem: (item: Message) => {
       built.add(item);
       return messageRow(item);
-    }),
+    },
   });
   const feedback = initRenderFeedback();
   renderer.render(feedback);
