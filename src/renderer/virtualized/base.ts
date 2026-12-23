@@ -28,6 +28,7 @@ import { JumpController } from "./jump-controller";
 import type {
   ListViewportMetrics,
   NormalizedListState,
+  ResolvedItem,
   ResolvedListLayoutOptions,
   VisibleListState,
   VisibleWindow,
@@ -445,7 +446,7 @@ export abstract class VirtualizedRenderer<
     item: T,
     _index: number,
     now: number,
-  ): { value: VirtualizedResolvedItem; height: number } {
+  ): ResolvedItem<VirtualizedResolvedItem> {
     return this.#transitionController.resolveItem(
       item,
       now,

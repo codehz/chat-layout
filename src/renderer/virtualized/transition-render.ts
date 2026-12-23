@@ -1,4 +1,5 @@
 import type { Node } from "../../types";
+import type { ResolvedItem } from "./solver";
 import type {
   ActiveItemTransition,
   LayerAnimation,
@@ -134,7 +135,7 @@ export function resolveTransitionedItem<
   now: number,
   store: TransitionStore<C, T>,
   adapter: TransitionRenderAdapter<C, T>,
-): { value: VirtualizedResolvedItem; height: number } {
+): ResolvedItem<VirtualizedResolvedItem> {
   const transition = store.readActive(item, now);
   if (transition == null) {
     const node = adapter.renderItem(item);
@@ -155,6 +156,7 @@ export function resolveTransitionedItem<
       hittest: () => false,
     },
     height: sampled.slotHeight,
+    deferred: sampled.kind === "insert" && sampled.slotHeight <= Number.EPSILON,
   };
 }
 

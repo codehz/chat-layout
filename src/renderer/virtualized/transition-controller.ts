@@ -1,5 +1,9 @@
 import type { ListStateChange } from "../list-state";
-import type { ListViewportMetrics, VisibleWindow } from "./solver";
+import type {
+  ListViewportMetrics,
+  ResolvedItem,
+  VisibleWindow,
+} from "./solver";
 import { handleTransitionStateChange } from "./transition-change";
 import {
   getTransitionedItemHeight,
@@ -144,7 +148,7 @@ export class TransitionController<
     item: T,
     now: number,
     adapter: TransitionRenderAdapter<C, T>,
-  ): { value: VirtualizedResolvedItem; height: number } {
+  ): ResolvedItem<VirtualizedResolvedItem> {
     return resolveTransitionedItem(item, now, this.#store, adapter);
   }
 

@@ -61,7 +61,8 @@ export interface VisibleWindowResult<T> {
   window: VisibleWindow<T>;
 }
 
-type ResolvedItem<T> = {
+export type ResolvedItem<T> = {
+  deferred?: boolean;
   value: T;
   height: number;
 };
@@ -193,11 +194,13 @@ export function resolveVisibleWindow<T, V>(
 
     let y = offset;
     const drawList: VisibleWindowEntry<V>[] = [];
+    let deferredTail = false;
     for (let i = position; i < items.length; i += 1) {
-      const { value, height } = readResolvedItem(items[i]!, i);
+      const { value, height, deferred } = readResolvedItem(items[i]!, i);
       if (y + height > 0) {
         drawList.push({ index: i, value, offset: y, height });
         drawLength += height;
+        deferredTail = deferred === true && i === items.length - 1;
       } else {
         offset += height;
         position = i + 1;
@@ -208,13 +211,14 @@ export function resolveVisibleWindow<T, V>(
       }
     }
 
+    // If every item was skipped, backfill from the actual end, not the overshoot.
+    const skippedAll = position === items.length;
+    if (skippedAll) {
+      y = offset = 0;
+    }
     let shift = 0;
     if (y < contentHeight) {
-      const hasDeferredTrailingBoundarySlot =
-        drawList.length > 0 &&
-        drawList.at(-1)?.index === items.length - 1 &&
-        !(drawList.at(-1)?.height! > Number.EPSILON);
-      if (hasDeferredTrailingBoundarySlot) {
+      if (deferredTail) {
         return finalizeVisibleWindowResult(
           items.length,
           viewport,
@@ -251,10 +255,16 @@ export function resolveVisibleWindow<T, V>(
             drawList.at(-1)?.offset == null ? 0 : -drawList.at(-1)!.offset;
           position = 0;
           offset = 0;
+        } else if (skippedAll) {
+          position = lastIdx;
+          offset = y;
         }
       }
     }
 
+    if (skippedAll && contentHeight === 0) {
+      position = items.length - 1;
+    }
     return finalizeVisibleWindowResult(
       items.length,
       viewport,
@@ -284,6 +294,9 @@ export function resolveVisibleWindow<T, V>(
         if (offset > 0) {
           break;
         }
+      }
+      if (offset < 0) {
+        offset = 0;
       }
     }
   }

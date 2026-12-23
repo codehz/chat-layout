@@ -17,6 +17,50 @@ import {
 type C = CanvasRenderingContext2D;
 
 describe("virtualized visible window", () => {
+  for (const anchorMode of ["top", "bottom"] as const) {
+    test(`${anchorMode} clamps large scrolls and reverses without residual offset`, () => {
+      const list = new ListState([40, 40, 40, 40, 40]);
+      const renderer = createListRenderer(130, {
+        anchorMode,
+        padding: { top: 10, bottom: 20 },
+        list,
+        renderItem: (height) => createNode(height),
+      });
+      const feedback = createFeedback();
+      function scroll(delta: number, expectedMin: number, expectedMax: number) {
+        list.applyScroll(delta);
+        renderer.render(feedback);
+        expect(list.position!).toBeGreaterThanOrEqual(0);
+        expect(list.position!).toBeLessThan(list.items.length);
+        expect(feedback.min).toBeCloseTo(expectedMin);
+        expect(feedback.max).toBeCloseTo(expectedMax);
+      }
+
+      renderer.render();
+      scroll(anchorMode === "bottom" ? 60 : -40, 1, 3.5);
+      scroll(-80, 2.5, 5);
+      scroll(10, 2.25, 4.75);
+      scroll(500, 0, 2.5);
+      scroll(-500, 2.5, 5);
+      scroll(0, 2.5, 5);
+      scroll(20, 2, 4.5);
+    });
+  }
+
+  test("a static zero-height tail does not suppress backfill", () => {
+    const list = new ListState([40, 40, 40, 40, 0]);
+    const renderer = createListRenderer(100, {
+      anchorMode: "top",
+      list,
+      renderItem: (height) => createNode(height),
+    });
+    list.applyScroll(-120);
+    const feedback = createFeedback();
+    renderer.render(feedback);
+    expect(feedback.min).toBeCloseTo(1.5);
+    expect(feedback.max).toBeCloseTo(4);
+  });
+
   test("top-anchor hittest is stable before the first render", () => {
     const hits: ProbeHit[] = [];
     const list = new ListState<number>();
