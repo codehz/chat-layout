@@ -20,7 +20,10 @@ import {
   type ScrollToOptions,
   writeInternalListScrollState,
 } from "../list-state";
-import { prepareFrameSession } from "./frame-session";
+import {
+  type PreparedFrameSession,
+  prepareFrameSession,
+} from "./frame-session";
 import { JumpController } from "./jump-controller";
 import type {
   ListViewportMetrics,
@@ -113,6 +116,24 @@ export abstract class VirtualizedRenderer<
     this.options.list.items = value;
   }
 
+  #prepareVisibleFrame(now: number): {
+    frame: PreparedFrameSession<VirtualizedResolvedItem>;
+    autoFollowCapabilities: AutoFollowCapabilities;
+  } {
+    const frame = prepareFrameSession<VirtualizedResolvedItem>({
+      now,
+      resolveVisibleWindow: (frameNow) => this._resolveVisibleWindow(frameNow),
+      captureVisibleItemSnapshot: (solution) =>
+        this._captureVisibleItemSnapshot(solution),
+      pruneTransitionAnimations: (window, frameNow) =>
+        this._pruneTransitionAnimations(window, frameNow),
+    });
+    const autoFollowCapabilities =
+      this.#jumpController.recomputeAutoFollowCapabilities(
+        this._readAutoFollowCapabilities(frame.solution.window),
+      );
+    return { frame, autoFollowCapabilities };
+  }
   /** Renders the current visible window. */
   render(feedback?: RenderFeedback): boolean {
     this.#drainPendingListStateChanges();
@@ -125,18 +146,7 @@ export abstract class VirtualizedRenderer<
       this.graphics.canvas;
     this.graphics.clearRect(0, 0, viewportWidth, viewportHeight);
 
-    const frame = prepareFrameSession({
-      now,
-      resolveVisibleWindow: (frameNow) => this._resolveVisibleWindow(frameNow),
-      captureVisibleItemSnapshot: (solution) =>
-        this._captureVisibleItemSnapshot(solution),
-      pruneTransitionAnimations: (window, frameNow) =>
-        this._pruneTransitionAnimations(window, frameNow),
-    });
-    const autoFollowCapabilities =
-      this.#jumpController.recomputeAutoFollowCapabilities(
-        this._readAutoFollowCapabilities(frame.solution.window),
-      );
+    const { frame, autoFollowCapabilities } = this.#prepareVisibleFrame(now);
     const requestRedraw = this._renderVisibleWindow(
       frame.solution.window,
       feedback,
@@ -167,17 +177,7 @@ export abstract class VirtualizedRenderer<
       now,
       this.#getTransitionLifecycleAdapter(),
     );
-    const frame = prepareFrameSession({
-      now,
-      resolveVisibleWindow: (frameNow) => this._resolveVisibleWindow(frameNow),
-      captureVisibleItemSnapshot: (solution) =>
-        this._captureVisibleItemSnapshot(solution),
-      pruneTransitionAnimations: (window, frameNow) =>
-        this._pruneTransitionAnimations(window, frameNow),
-    });
-    this.#jumpController.recomputeAutoFollowCapabilities(
-      this._readAutoFollowCapabilities(frame.solution.window),
-    );
+    const { frame } = this.#prepareVisibleFrame(now);
     return this._hittestVisibleWindow(frame.solution.window, test);
   }
 
