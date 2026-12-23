@@ -7,6 +7,21 @@ import {
 } from "../../src/renderer/virtualized/solver";
 
 describe("virtualized solvers", () => {
+  test("an oversized interior row needs no offscreen measurements", () => {
+    const measured: number[] = [];
+    resolveVisibleWindow(
+      [40, 200, 40],
+      { position: 1, offset: -30 },
+      100,
+      (height, index) => {
+        measured.push(index);
+        return { height, value: height };
+      },
+      resolveListLayoutOptions(),
+    );
+    expect(measured).toEqual([1]);
+  });
+
   test("resolution tracks rows drawn inside both padding regions", () => {
     const result = resolveVisibleWindow(
       [40, 40, 40],

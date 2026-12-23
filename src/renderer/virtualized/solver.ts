@@ -447,15 +447,16 @@ function extendVisibleWindowToOuterBounds<T, V>(
     return window;
   }
 
-  const drawList = [...window.drawList];
-  const existingIndices = new Set(drawList.map((entry) => entry.index));
+  // Backfill may reorder entries, but their indices form a contiguous range.
+  // The solver owns this frame's list, so append outside that range in place.
+  const { drawList } = window;
   let topEntry = drawList[0]!;
   let bottomEntry = drawList[0]!;
   for (const entry of drawList) {
-    if (entry.offset < topEntry.offset) {
+    if (entry.index < topEntry.index) {
       topEntry = entry;
     }
-    if (entry.offset + entry.height > bottomEntry.offset + bottomEntry.height) {
+    if (entry.index > bottomEntry.index) {
       bottomEntry = entry;
     }
   }
@@ -464,14 +465,6 @@ function extendVisibleWindowToOuterBounds<T, V>(
   let topY = topEntry.offset + window.shift;
   while (topIdx > 0) {
     const prevIdx = topIdx - 1;
-    if (existingIndices.has(prevIdx)) {
-      const existing = drawList.find((entry) => entry.index === prevIdx);
-      topIdx = prevIdx;
-      if (existing != null) {
-        topY = existing.offset + window.shift;
-      }
-      continue;
-    }
     if (topY <= viewport.outerContentTop && topY < -VIEWPORT_BOUNDARY_EPSILON)
       break;
     const { value, height, deferred } = resolveItem(items[prevIdx]!, prevIdx);
@@ -485,7 +478,6 @@ function extendVisibleWindowToOuterBounds<T, V>(
       offset: prevY - window.shift,
       height,
     });
-    existingIndices.add(prevIdx);
     topIdx = prevIdx;
     topY = prevY;
   }
@@ -494,17 +486,6 @@ function extendVisibleWindowToOuterBounds<T, V>(
   let bottomY = bottomEntry.offset + window.shift + bottomEntry.height;
   while (bottomIdx < items.length - 1) {
     const nextIdx = bottomIdx + 1;
-    if (existingIndices.has(nextIdx)) {
-      const existing = drawList.find((entry) => entry.index === nextIdx);
-      bottomIdx = nextIdx;
-      if (existing != null) {
-        bottomY = Math.max(
-          bottomY,
-          existing.offset + window.shift + existing.height,
-        );
-      }
-      continue;
-    }
     if (
       bottomY >= viewport.outerContentBottom &&
       bottomY > viewport.contentHeight + VIEWPORT_BOUNDARY_EPSILON
@@ -520,13 +501,9 @@ function extendVisibleWindowToOuterBounds<T, V>(
       offset: bottomY - window.shift,
       height,
     });
-    existingIndices.add(nextIdx);
     bottomIdx = nextIdx;
     bottomY += height;
   }
 
-  return {
-    drawList,
-    shift: window.shift,
-  };
+  return window;
 }
