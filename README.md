@@ -218,10 +218,12 @@ Build distributable files:
 bun run dist
 ```
 
-Build the chat example:
+Run the chat example:
 
 ```bash
 bun run example
 ```
+
+This starts Bun's built-in HTML dev server at `http://localhost:3000` (set `PORT` to override).
 
 文本性能观测基线见 `docs/text-performance.md`。

@@ -22,10 +22,6 @@ async function copyExampleFiles(
   await mkdir(targetDir, { recursive: true });
 
   for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
-    if (entry.name === "build") {
-      continue;
-    }
-
     const sourcePath = join(sourceDir, entry.name);
     const targetPath = join(targetDir, entry.name);
 

@@ -5,7 +5,6 @@ trailingComma = "all"
 sortImports = true
 ignorePatterns = [
   "dist/",
-  "example/build/",
   "node_modules/",
   ".git/",
   "coverage/",
