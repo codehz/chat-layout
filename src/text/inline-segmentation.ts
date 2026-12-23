@@ -176,154 +176,68 @@ function getSharedWordSegmenter(): Intl.Segmenter | null {
   return sharedWordSegmenter;
 }
 
-function buildBaseCjkUnits(atoms: readonly InlineAtom[]): InlineAtom[][] {
-  const units: InlineAtom[][] = [];
-  let current: InlineAtom[] = [];
-  let currentContainsCJK = false;
-  let currentEndsWithClosingQuote = false;
-  let currentIsSingleKinsokuEnd = false;
-
-  const flushCurrent = () => {
-    if (current.length === 0) {
-      return;
-    }
-    units.push(current);
-    current = [];
-    currentContainsCJK = false;
-    currentEndsWithClosingQuote = false;
-    currentIsSingleKinsokuEnd = false;
-  };
-
-  for (const atom of atoms) {
-    const atomContainsCJK = isCJK(atom.text);
-    if (current.length === 0) {
-      current = [atom];
-      currentContainsCJK = atomContainsCJK;
-      currentEndsWithClosingQuote = endsWithClosingQuote(atom.text);
-      currentIsSingleKinsokuEnd = kinsokuEnd.has(atom.text);
-      continue;
-    }
-
-    if (
-      currentIsSingleKinsokuEnd ||
-      kinsokuStart.has(atom.text) ||
-      leftStickyPunctuation.has(atom.text) ||
-      (atomContainsCJK && currentEndsWithClosingQuote)
-    ) {
-      current.push(atom);
-      currentContainsCJK = currentContainsCJK || atomContainsCJK;
-      currentEndsWithClosingQuote = leftStickyPunctuation.has(atom.text)
-        ? currentEndsWithClosingQuote || endsWithClosingQuote(atom.text)
-        : endsWithClosingQuote(atom.text);
-      currentIsSingleKinsokuEnd = false;
-      continue;
-    }
-
-    if (!currentContainsCJK && !atomContainsCJK) {
-      current.push(atom);
-      currentEndsWithClosingQuote = endsWithClosingQuote(atom.text);
-      currentIsSingleKinsokuEnd = false;
-      continue;
-    }
-
-    flushCurrent();
-    current = [atom];
-    currentContainsCJK = atomContainsCJK;
-    currentEndsWithClosingQuote = endsWithClosingQuote(atom.text);
-    currentIsSingleKinsokuEnd = kinsokuEnd.has(atom.text);
-  }
-
-  flushCurrent();
-  return units;
-}
-
-function mergeKeepAllUnits(units: readonly InlineAtom[][]): InlineAtom[][] {
-  if (units.length <= 1) {
-    return units.slice();
-  }
-
-  const merged: InlineAtom[][] = [];
-  let current = units[0]!.slice();
-  let currentText = joinAtomText(current);
-  let currentContainsCJK = isCJK(currentText);
-  let currentCanContinue = canContinueKeepAllTextRun(currentText);
-
-  const flush = () => {
-    merged.push(current);
-  };
-
-  for (let index = 1; index < units.length; index += 1) {
-    const next = units[index]!;
-    const nextText = joinAtomText(next);
-    const nextContainsCJK = isCJK(nextText);
-    const nextCanContinue = canContinueKeepAllTextRun(nextText);
-
-    if (currentContainsCJK && currentCanContinue) {
-      current = [...current, ...next];
-      currentText += nextText;
-      currentContainsCJK = currentContainsCJK || nextContainsCJK;
-      currentCanContinue = nextCanContinue;
-      continue;
-    }
-
-    flush();
-    current = next.slice();
-    currentText = nextText;
-    currentContainsCJK = nextContainsCJK;
-    currentCanContinue = nextCanContinue;
-  }
-
-  flush();
-  return merged;
-}
-
-function splitAtomsByWordSegments(
-  text: string,
-  atoms: readonly InlineAtom[],
-): InlineAtom[][] {
-  if (atoms.length <= 1) {
-    return atoms.length === 0 ? [] : [atoms.slice()];
-  }
-  const segmenter = getSharedWordSegmenter();
-  if (segmenter == null) {
-    return [atoms.slice()];
-  }
-
-  const offsets = [0];
-  for (let index = 0; index < atoms.length; index += 1) {
-    offsets.push((offsets[index] ?? 0) + (atoms[index]?.text.length ?? 0));
-  }
-
-  const units: InlineAtom[][] = [];
-  let atomStart = 0;
-  let atomEnd = 0;
-  for (const segment of segmenter.segment(text)) {
-    const start = segment.index;
-    const end = start + segment.segment.length;
-    while ((offsets[atomStart] ?? 0) < start) {
-      atomStart += 1;
-    }
-    atomEnd = atomStart;
-    while ((offsets[atomEnd] ?? 0) < end) {
-      atomEnd += 1;
-    }
-    if (atomStart < atomEnd) {
-      units.push(atoms.slice(atomStart, atomEnd));
-    }
-    atomStart = atomEnd;
-  }
-
-  return units.length > 0 ? units : [atoms.slice()];
-}
-
+// Emit contiguous ranges without allocating per-word or per-grapheme arrays.
 export function segmentTextRun(
   atoms: readonly InlineAtom[],
+  start: number,
+  end: number,
   wordBreak: TextWordBreakMode,
-): InlineAtom[][] {
-  const text = joinAtomText(atoms);
-  if (!isCJK(text)) {
-    return splitAtomsByWordSegments(text, atoms);
+  emit: (start: number, end: number) => void,
+): void {
+  if (end === start + 1) {
+    emit(start, end);
+    return;
   }
-  const units = buildBaseCjkUnits(atoms);
-  return wordBreak === "keep-all" ? mergeKeepAllUnits(units) : units;
+  const text = joinAtomText(atoms, start, end);
+  if (!isCJK(text)) {
+    const segmenter = getSharedWordSegmenter();
+    if (segmenter == null) {
+      emit(start, end);
+      return;
+    }
+    let offset = 0;
+    let index = start;
+    for (const segment of segmenter.segment(text)) {
+      const limit = segment.index + segment.segment.length;
+      const from = index;
+      while (offset < limit) offset += atoms[index++]!.text.length;
+      if (from < index) emit(from, index);
+    }
+    return;
+  }
+
+  let unitStart = start;
+  let baseStart = start;
+  let containsCJK = isCJK(atoms[start]!.text);
+  let closingQuote = endsWithClosingQuote(atoms[start]!.text);
+  let merging = false;
+  for (let i = start + 1; i < end; i++) {
+    const value = atoms[i]!.text;
+    const cjk = isCJK(value);
+    const sticky = leftStickyPunctuation.has(value);
+    if (
+      (i === baseStart + 1 && kinsokuEnd.has(atoms[baseStart]!.text)) ||
+      kinsokuStart.has(value) ||
+      sticky ||
+      (cjk && closingQuote) ||
+      (!containsCJK && !cjk)
+    ) {
+      containsCJK ||= cjk;
+      closingQuote = (sticky && closingQuote) || endsWithClosingQuote(value);
+      continue;
+    }
+    // keep-all merges base units but must not change their punctuation rules.
+    merging =
+      wordBreak === "keep-all" &&
+      (merging || containsCJK) &&
+      canContinueKeepAllTextRun(atoms[i - 1]!.text);
+    if (!merging) {
+      emit(unitStart, i);
+      unitStart = i;
+    }
+    baseStart = i;
+    containsCJK = cjk;
+    closingQuote = endsWithClosingQuote(value);
+  }
+  emit(unitStart, end);
 }

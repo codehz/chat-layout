@@ -39,13 +39,17 @@ function getVisibleEndAfterBreak(
   unitIndex: number,
   unit: PreparedInlineUnit,
 ): PreparedInlineCursor {
-  if (unit.kind === "space" && unit.paintEndWidth === 0) {
+  if (
+    unit.kind === "space" ||
+    (unit.kind === "preserved-space" && unit.width === 0)
+  ) {
     return { chunkIndex, unitIndex, atomIndex: 0 };
   }
   return { chunkIndex, unitIndex: unitIndex + 1, atomIndex: 0 };
 }
 
 function fitPartialUnit(
+  prepared: PreparedInlineLayout,
   unit: PreparedInlineUnit,
   startAtomIndex: number,
   lineWidth: number,
@@ -53,8 +57,12 @@ function fitPartialUnit(
 ): { count: number; width: number } {
   let width = 0;
   let count = 0;
-  for (let index = startAtomIndex; index < unit.atoms.length; index += 1) {
-    const atom = unit.atoms[index]!;
+  for (
+    let index = unit.startAtom + startAtomIndex;
+    index < unit.endAtom;
+    index++
+  ) {
+    const atom = prepared.atoms[index]!;
     const atomWidth = atom.width + atom.extraWidthAfter;
     if (count > 0 && !fits(lineWidth + width + atomWidth, maxWidth)) {
       break;
@@ -99,7 +107,13 @@ function stepChunkLine(
   while (unitIndex < chunk.endUnit) {
     const unit = prepared.units[unitIndex]!;
     if (atomIndex > 0) {
-      const fitted = fitPartialUnit(unit, atomIndex, lineWidth, maxWidth);
+      const fitted = fitPartialUnit(
+        prepared,
+        unit,
+        atomIndex,
+        lineWidth,
+        maxWidth,
+      );
       if (fitted.count === 0) {
         if (hasContent) {
           return {
@@ -109,7 +123,7 @@ function stepChunkLine(
             next: { chunkIndex, unitIndex, atomIndex },
           };
         }
-        const atom = unit.atoms[atomIndex]!;
+        const atom = prepared.atoms[unit.startAtom + atomIndex]!;
         const width = atom.width + atom.extraWidthAfter;
         return {
           width,
@@ -119,7 +133,7 @@ function stepChunkLine(
         };
       }
 
-      if (atomIndex + fitted.count >= unit.atoms.length) {
+      if (unit.startAtom + atomIndex + fitted.count >= unit.endAtom) {
         lineWidth += fitted.width;
         hasContent = true;
         atomIndex = 0;
@@ -141,21 +155,21 @@ function stepChunkLine(
     }
 
     if (!hasContent) {
-      if (fits(unit.width, maxWidth) || unit.atomic || !unit.breakable) {
+      if (fits(unit.width, maxWidth) || !unit.breakable) {
         lineWidth = unit.width;
         hasContent = true;
         const next = { chunkIndex, unitIndex: unitIndex + 1, atomIndex: 0 };
         pendingBreak = {
           end: getVisibleEndAfterBreak(chunkIndex, unitIndex, unit),
           next,
-          width: unit.paintEndWidth,
+          width: unit.kind === "space" ? 0 : unit.width,
         };
         unitIndex += 1;
         continue;
       }
 
-      const fitted = fitPartialUnit(unit, 0, 0, maxWidth);
-      if (fitted.count >= unit.atoms.length) {
+      const fitted = fitPartialUnit(prepared, unit, 0, 0, maxWidth);
+      if (unit.startAtom + fitted.count >= unit.endAtom) {
         lineWidth = fitted.width;
         hasContent = true;
         const next = { chunkIndex, unitIndex: unitIndex + 1, atomIndex: 0 };
@@ -176,22 +190,22 @@ function stepChunkLine(
     }
 
     if (fits(lineWidth + unit.width, maxWidth)) {
-      const nextWidth = lineWidth + unit.width;
-      lineWidth = nextWidth;
+      const previousWidth = lineWidth;
+      lineWidth += unit.width;
       const next = { chunkIndex, unitIndex: unitIndex + 1, atomIndex: 0 };
       pendingBreak = {
         end: getVisibleEndAfterBreak(chunkIndex, unitIndex, unit),
         next,
-        width: nextWidth - unit.width + unit.paintEndWidth,
+        width: unit.kind === "space" ? previousWidth : lineWidth,
       };
       unitIndex += 1;
       continue;
     }
 
-    if (fits(lineWidth + unit.fitEndWidth, maxWidth)) {
+    if (unit.kind !== "text" && fits(lineWidth, maxWidth)) {
       const next = { chunkIndex, unitIndex: unitIndex + 1, atomIndex: 0 };
       return {
-        width: lineWidth + unit.paintEndWidth,
+        width: unit.kind === "space" ? lineWidth : lineWidth + unit.width,
         start,
         end: getVisibleEndAfterBreak(chunkIndex, unitIndex, unit),
         next,
@@ -397,14 +411,17 @@ export function measurePreparedMinContentWidth(
     if (unit.kind !== "text") {
       continue;
     }
-    const candidateWidth =
-      overflowWrap === "anywhere" && unit.breakable
-        ? unit.atoms.reduce(
-            (widest, atom) =>
-              Math.max(widest, atom.width + atom.extraWidthAfter),
-            0,
-          )
-        : unit.width;
+    let candidateWidth = unit.width;
+    if (overflowWrap === "anywhere" && unit.breakable) {
+      candidateWidth = 0;
+      for (let i = unit.startAtom; i < unit.endAtom; i++) {
+        const atom = prepared.atoms[i]!;
+        candidateWidth = Math.max(
+          candidateWidth,
+          atom.width + atom.extraWidthAfter,
+        );
+      }
+    }
     if (candidateWidth > maxWidth) {
       maxWidth = candidateWidth;
     }

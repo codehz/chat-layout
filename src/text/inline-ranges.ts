@@ -11,22 +11,10 @@ export function forEachAtomFromCursorToEnd(
   start: PreparedInlineCursor,
   cb: (atom: InlineAtom) => void,
 ): void {
-  for (
-    let chunkIndex = start.chunkIndex;
-    chunkIndex < prepared.chunks.length;
-    chunkIndex += 1
-  ) {
-    const chunk = prepared.chunks[chunkIndex];
-    if (chunk == null) {
-      continue;
-    }
-    const chunkStart =
-      chunkIndex === start.chunkIndex
-        ? start
-        : { chunkIndex, unitIndex: chunk.startUnit, atomIndex: 0 };
-    const chunkEnd = { chunkIndex, unitIndex: chunk.endUnit, atomIndex: 0 };
-    forEachAtomInRange(prepared, chunkStart, chunkEnd, cb);
-  }
+  const from =
+    (prepared.units[start.unitIndex]?.startAtom ?? prepared.atoms.length) +
+    start.atomIndex;
+  for (let i = from; i < prepared.atoms.length; i++) cb(prepared.atoms[i]!);
 }
 
 export function forEachAtomInRange(
@@ -38,14 +26,13 @@ export function forEachAtomInRange(
   if (start.chunkIndex !== end.chunkIndex) {
     throw new Error("Atom range iteration only supports a single chunk.");
   }
-  // The exclusive end may fall inside a later unit or just past the chunk.
-  const limit = end.unitIndex + (end.atomIndex > 0 ? 1 : 0);
-  for (let index = start.unitIndex; index < limit; index += 1) {
-    const atoms = prepared.units[index]!.atoms;
-    const from = index === start.unitIndex ? start.atomIndex : 0;
-    const to = index === end.unitIndex ? end.atomIndex : atoms.length;
-    for (let i = from; i < to; i += 1) cb(atoms[i]!);
-  }
+  const from =
+    (prepared.units[start.unitIndex]?.startAtom ?? prepared.atoms.length) +
+    start.atomIndex;
+  const to =
+    (prepared.units[end.unitIndex]?.startAtom ?? prepared.atoms.length) +
+    end.atomIndex;
+  for (let i = from; i < to; i++) cb(prepared.atoms[i]!);
 }
 
 export function collectAtomsInRange(
@@ -83,8 +70,8 @@ export function getPreparedUnits(
   for (let unitIndex = 0; unitIndex < prepared.units.length; unitIndex += 1) {
     const unit = prepared.units[unitIndex]!;
     if (unit.kind === "text" && unit.breakable) {
-      for (let atomIndex = 0; atomIndex < unit.atoms.length; atomIndex += 1) {
-        const atom = unit.atoms[atomIndex]!;
+      for (let i = unit.startAtom; i < unit.endAtom; i++) {
+        const atom = prepared.atoms[i]!;
         resolvedUnits.push({
           text: atom.text,
           width: atom.width + atom.extraWidthAfter,
@@ -92,7 +79,7 @@ export function getPreparedUnits(
       }
       continue;
     }
-    const text = joinAtomText(unit.atoms);
+    const text = joinAtomText(prepared.atoms, unit.startAtom, unit.endAtom);
     if (text.length === 0 && unit.width === 0) {
       continue;
     }

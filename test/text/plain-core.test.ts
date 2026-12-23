@@ -12,6 +12,50 @@ import { withOffscreenMeasureCounter } from "@test/helpers/graphics";
 import { createMeasuredContext } from "@test/helpers/text-fixtures";
 
 describe("plain-core helpers", () => {
+  test("oversize keys bypass caching without evicting hot layouts", () => {
+    const font = "16px oversized-key";
+    const hot = readPreparedText("hot", font, "normal", "normal");
+    const text = " ".repeat(2 ** 21) + "ok";
+    const large = readPreparedText(text, font, "normal", "normal");
+    expect(
+      getPreparedUnits(large)
+        .map((unit) => unit.text)
+        .join(""),
+    ).toBe("ok");
+    expect(readPreparedText(text, font, "normal", "normal")).not.toBe(large);
+    expect(readPreparedText("hot", font, "normal", "normal")).toBe(hot);
+  });
+
+  test("weighted eviction preserves recent entries below the count limit", () => {
+    const font = "16px weighted-eviction";
+    const pad = " ".repeat(800_000);
+    const a = readPreparedText(pad + "a", font, "normal", "normal");
+    const b = readPreparedText(pad + "b", font, "normal", "normal");
+    expect(readPreparedText(pad + "a", font, "normal", "normal")).toBe(a);
+    readPreparedText(pad + "c", font, "normal", "normal");
+    expect(readPreparedText(pad + "a", font, "normal", "normal")).toBe(a);
+    expect(readPreparedText(pad + "b", font, "normal", "normal")).not.toBe(b);
+  });
+
+  test("partial ranges after empty chunks stay relative to their unit", () => {
+    const prepared = readPreparedText(
+      "prefix\n\nabcdef  尾",
+      "16px chunk-range",
+      "pre-wrap",
+      "normal",
+    );
+    let text = "";
+    forEachAtomInRange(
+      prepared,
+      { chunkIndex: 2, unitIndex: 1, atomIndex: 3 },
+      { chunkIndex: 2, unitIndex: 2, atomIndex: 1 },
+      (atom) => {
+        text += atom.text;
+      },
+    );
+    expect(text).toBe("def ");
+  });
+
   test("unique runs evict stale widths without displacing common letters", () => {
     const font = "16px run-eviction";
     withOffscreenMeasureCounter((counter) => {

@@ -40,6 +40,20 @@ type FontWidths = {
 const textWidthCache = new Map<string, FontWidths>();
 let lastWidths: FontWidths | undefined;
 const preparedInlineCache = new Map<string, PreparedInlineLayout>();
+const PREPARED_BUDGET = 4 * 1024 * 1024;
+let preparedBytes = 0;
+
+// Approximate V8 storage including array slots, boxed widths and lazy maps.
+// Only count immutable dimensions so eviction subtracts the insertion weight.
+function preparedWeight(key: string, layout: PreparedInlineLayout): number {
+  return (
+    640 +
+    key.length * 2 +
+    layout.atoms.length * 72 +
+    layout.units.length * 48 +
+    layout.chunks.length * 32
+  );
+}
 
 function getMeasureContext(): MeasureContext {
   if (sharedMeasureContext != null) {
@@ -113,14 +127,18 @@ function normalizePreWrapText(text: string): string {
   return text.replace(/\r\n/g, "\n").replace(/[\r\f]/g, "\n");
 }
 
-function measureAtomSequenceWidth(atoms: readonly InlineAtom[]): number {
-  if (atoms.length === 0) {
-    return 0;
-  }
+function measureAtomSequenceWidth(
+  atoms: readonly InlineAtom[],
+  start: number,
+  end: number,
+): number {
+  const first = atoms[start]!;
+  if (end === start + 1) return first.width + first.extraWidthAfter;
   let width = 0;
-  let currentFont = atoms[0]!.font;
+  let currentFont = first.font;
   let currentText = "";
-  for (const atom of atoms) {
+  for (let i = start; i < end; i++) {
+    const atom = atoms[i]!;
     if (atom.font !== currentFont && currentText.length > 0) {
       width += measureTextWidth(currentFont, currentText);
       currentFont = atom.font;
@@ -161,9 +179,8 @@ function pushTextPartAtoms(
 
 function buildCollapsedWhitespaceAtoms(
   items: readonly SourceItem[],
-): InlineAtom[][] {
-  const chunks: InlineAtom[][] = [[]];
-  const atoms = chunks[0]!;
+  atoms: InlineAtom[],
+): void {
   let pendingSpace: {
     font: string;
     itemIndex: number;
@@ -221,14 +238,13 @@ function buildCollapsedWhitespaceAtoms(
       };
     }
   }
-
-  return chunks;
 }
 
-function buildPreWrapAtoms(items: readonly SourceItem[]): InlineAtom[][] {
-  const chunks: InlineAtom[][] = [[]];
-  let currentChunk = chunks[0]!;
-
+function buildPreWrapAtoms(
+  items: readonly SourceItem[],
+  atoms: InlineAtom[],
+  chunkEnds: number[],
+): void {
   for (const item of items) {
     const atomicGroupId =
       item.breakMode === "never" ? item.itemIndex + 1 : null;
@@ -237,12 +253,11 @@ function buildPreWrapAtoms(items: readonly SourceItem[]): InlineAtom[][] {
     for (let index = 0; index < graphemes.length; index += 1) {
       const grapheme = graphemes[index] ?? "";
       if (grapheme === "\n") {
-        currentChunk = [];
-        chunks.push(currentChunk);
+        chunkEnds.push(atoms.length);
         continue;
       }
       const isSpace = isPreservedWhitespaceGrapheme(grapheme);
-      currentChunk.push({
+      atoms.push({
         text: grapheme,
         font: item.font,
         itemIndex: item.itemIndex,
@@ -254,89 +269,48 @@ function buildPreWrapAtoms(items: readonly SourceItem[]): InlineAtom[][] {
       });
     }
   }
-
-  return chunks;
-}
-
-function makeTextUnit(atoms: InlineAtom[], atomic = false): PreparedInlineUnit {
-  const width = measureAtomSequenceWidth(atoms);
-  return {
-    kind: "text",
-    atoms,
-    width,
-    fitEndWidth: width,
-    paintEndWidth: width,
-    breakAfter: true,
-    breakable: !atomic && atoms.length > 1,
-    atomic,
-  };
-}
-
-function makeSpaceUnit(atoms: InlineAtom[]): PreparedInlineUnit {
-  const width = measureAtomSequenceWidth(atoms);
-  const preservesLineEnd = atoms.every((atom) => atom.preservesLineEnd);
-  return {
-    kind: "space",
-    atoms,
-    width,
-    fitEndWidth: 0,
-    paintEndWidth: preservesLineEnd ? width : 0,
-    breakAfter: true,
-    breakable: atoms.length > 1,
-    atomic: false,
-  };
 }
 
 function tokenizeChunkAtoms(
-  chunkAtoms: readonly InlineAtom[],
+  atoms: readonly InlineAtom[],
+  from: number,
+  to: number,
   wordBreak: TextWordBreakMode,
-): PreparedInlineUnit[] {
-  const units: PreparedInlineUnit[] = [];
-  let index = 0;
-
-  while (index < chunkAtoms.length) {
-    const atom = chunkAtoms[index]!;
-    if (atom.atomicGroupId != null) {
-      const start = index;
-      const atomicGroupId = atom.atomicGroupId;
-      while (
-        index < chunkAtoms.length &&
-        chunkAtoms[index]?.atomicGroupId === atomicGroupId
-      ) {
-        index += 1;
-      }
-      units.push(makeTextUnit(chunkAtoms.slice(start, index), true));
-      continue;
-    }
-
-    if (atom.kind === "space") {
-      const start = index;
-      while (
-        index < chunkAtoms.length &&
-        chunkAtoms[index]?.kind === "space" &&
-        chunkAtoms[index]?.atomicGroupId == null
-      ) {
-        index += 1;
-      }
-      units.push(makeSpaceUnit(chunkAtoms.slice(start, index)));
-      continue;
-    }
-
-    const start = index;
-    while (
-      index < chunkAtoms.length &&
-      chunkAtoms[index]?.kind === "text" &&
-      chunkAtoms[index]?.atomicGroupId == null
-    ) {
-      index += 1;
-    }
-    const textRunAtoms = chunkAtoms.slice(start, index);
-    for (const unitAtoms of segmentTextRun(textRunAtoms, wordBreak)) {
-      units.push(makeTextUnit(unitAtoms));
-    }
+  units: PreparedInlineUnit[],
+): void {
+  function emit(startAtom: number, endAtom: number): void {
+    const first = atoms[startAtom]!;
+    const atomic = first.atomicGroupId != null;
+    const space = !atomic && first.kind === "space";
+    units.push({
+      kind: !space
+        ? "text"
+        : first.preservesLineEnd
+          ? "preserved-space"
+          : "space",
+      startAtom,
+      endAtom,
+      width: measureAtomSequenceWidth(atoms, startAtom, endAtom),
+      breakable: !atomic && endAtom - startAtom > 1,
+    });
   }
 
-  return units;
+  let index = from;
+  while (index < to) {
+    const start = index;
+    const first = atoms[index++]!;
+    while (index < to) {
+      const next = atoms[index]!;
+      if (next.atomicGroupId !== first.atomicGroupId) break;
+      if (first.atomicGroupId == null && next.kind !== first.kind) break;
+      index++;
+    }
+    if (first.atomicGroupId != null || first.kind === "space") {
+      emit(start, index);
+    } else {
+      segmentTextRun(atoms, start, index, wordBreak, emit);
+    }
+  }
 }
 
 function buildPreparedInlineLayout(
@@ -344,17 +318,19 @@ function buildPreparedInlineLayout(
   whiteSpace: TextWhiteSpaceMode,
   wordBreak: TextWordBreakMode,
 ): PreparedInlineLayout {
-  const atomChunks =
-    whiteSpace === "pre-wrap"
-      ? buildPreWrapAtoms(items)
-      : buildCollapsedWhitespaceAtoms(items);
+  const atoms: InlineAtom[] = [];
+  const chunkEnds: number[] = [];
+  if (whiteSpace === "pre-wrap") buildPreWrapAtoms(items, atoms, chunkEnds);
+  else buildCollapsedWhitespaceAtoms(items, atoms);
+  chunkEnds.push(atoms.length);
   const chunks: PreparedInlineChunk[] = [];
   const units: PreparedInlineUnit[] = [];
 
-  for (const atomChunk of atomChunks) {
+  let start = 0;
+  for (const end of chunkEnds) {
     const startUnit = units.length;
-    const chunkUnits = tokenizeChunkAtoms(atomChunk, wordBreak);
-    units.push(...chunkUnits);
+    tokenizeChunkAtoms(atoms, start, end, wordBreak, units);
+    start = end;
     chunks.push({
       startUnit,
       endUnit: units.length,
@@ -362,6 +338,7 @@ function buildPreparedInlineLayout(
   }
 
   return {
+    atoms,
     units,
     chunks,
     whiteSpace,
@@ -379,12 +356,24 @@ function readPreparedInlineLayout(
   if (cached != null) {
     return cached;
   }
-  return writeLruValue(
-    preparedInlineCache,
-    key,
-    buildPreparedInlineLayout(createItems(), whiteSpace, wordBreak),
-    PREPARED_INLINE_CACHE_CAPACITY,
+  const layout = buildPreparedInlineLayout(
+    createItems(),
+    whiteSpace,
+    wordBreak,
   );
+  const weight = preparedWeight(key, layout);
+  if (weight > PREPARED_BUDGET) return layout;
+  while (
+    preparedInlineCache.size >= PREPARED_INLINE_CACHE_CAPACITY ||
+    preparedBytes + weight > PREPARED_BUDGET
+  ) {
+    const [oldKey, oldest] = preparedInlineCache.entries().next().value!;
+    preparedBytes -= preparedWeight(oldKey, oldest);
+    preparedInlineCache.delete(oldKey);
+  }
+  preparedInlineCache.set(key, layout);
+  preparedBytes += weight;
+  return layout;
 }
 
 function getPlainPreparedKey(

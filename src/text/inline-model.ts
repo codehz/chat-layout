@@ -16,14 +16,12 @@ export type InlineAtom = {
 };
 
 export type PreparedInlineUnit = {
-  kind: "text" | "space";
-  atoms: InlineAtom[];
+  kind: "text" | "space" | "preserved-space";
+  // Absolute half-open range. Cursor atomIndex remains relative to startAtom.
+  startAtom: number;
+  endAtom: number;
   width: number;
-  fitEndWidth: number;
-  paintEndWidth: number;
-  breakAfter: boolean;
   breakable: boolean;
-  atomic: boolean;
 };
 
 export type PreparedInlineChunk = {
@@ -32,6 +30,7 @@ export type PreparedInlineChunk = {
 };
 
 export type PreparedInlineLayout = {
+  atoms: InlineAtom[];
   units: PreparedInlineUnit[];
   chunks: PreparedInlineChunk[];
   whiteSpace: TextWhiteSpaceMode;
@@ -59,8 +58,12 @@ export type PreparedInlineStats = {
   maxLineWidth: number;
 };
 
-export function joinAtomText(atoms: readonly InlineAtom[]): string {
+export function joinAtomText(
+  atoms: readonly InlineAtom[],
+  start: number,
+  end: number,
+): string {
   let text = "";
-  for (const atom of atoms) text += atom.text;
+  for (let i = start; i < end; i++) text += atoms[i]!.text;
   return text;
 }
